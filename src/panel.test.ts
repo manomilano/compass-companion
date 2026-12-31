@@ -324,7 +324,7 @@ test('History: each worker says which project it came from and what it was asked
   assert.ok(panel.cells(WORKERS, 'dsp_sample0003')[0]!.startsWith('Unknown'))
   assert.equal(panel.cells(WORKERS, 'dsp_sample0003')[1], 'Unknown')
   // Every row says how its worker stands, as a word with its own shape and colour.
-  assert.deepEqual(resultOf(panel.tree(), 'dsp_sample0001'), { word: 'Running', mark: 'live', tone: 'accent' })
+  assert.deepEqual(resultOf(panel.tree(), 'dsp_sample0001'), { word: 'In progress', mark: 'live', tone: 'accent' })
   assert.deepEqual(resultOf(panel.tree(), 'dsp_sample0002'), { word: 'Done', mark: 'done', tone: 'success' })
   assert.deepEqual(resultOf(panel.tree(), 'dsp_sample0003'), { word: 'Failed', mark: 'failed', tone: 'danger' })
   assert.ok(panel.sees('3 newest workers'))
@@ -405,44 +405,52 @@ test('History: without Orca’s list the routes are shown alone, with the reason
   })
   assert.ok(panel.sees(/Orca did not list its workers/))
   assert.equal(panel.cells(WORKERS, 'route:reservation-1')[1], 'Unknown')
-  assert.equal(resultOf(panel.tree(), 'route:reservation-1').word, 'Running')
+  assert.equal(resultOf(panel.tree(), 'route:reservation-1').word, 'In progress')
 })
 
-test('History: every state Orca and OrcaCompass report has its own words', () => {
+test('History: the sixteen reported states read as five results', () => {
   const orca = (outcome: string | null) => workerStatus({ outcome, route: null })
   const route = (state: string | null) => workerStatus({ outcome: null, route: { ...workerEntry().route!, state } })
   // Orca's worker states, as its own list names them.
-  const words = Object.fromEntries(['starting', 'ready', 'start_unknown', 'stopping', 'stop_unknown', 'succeeded', 'failed', 'stopped', 'abandoned', 'unsupervised'].map((state) => [state, orca(state).label]))
+  const words = Object.fromEntries(['starting', 'ready', 'stopping', 'failed', 'succeeded', 'stopped', 'abandoned', 'start_unknown', 'stop_unknown', 'unsupervised'].map((state) => [state, orca(state).label]))
   assert.deepEqual(words, {
-    starting: 'Starting', ready: 'Running', start_unknown: 'Start unconfirmed', stopping: 'Stopping', stop_unknown: 'Stop unconfirmed',
-    succeeded: 'Done', failed: 'Failed', stopped: 'Stopped', abandoned: 'Abandoned', unsupervised: 'Not tracked'
+    starting: 'In progress', ready: 'In progress', stopping: 'In progress', failed: 'Failed', succeeded: 'Done',
+    stopped: 'Stopped', abandoned: 'Stopped', start_unknown: 'Unknown', stop_unknown: 'Unknown', unsupervised: 'Unknown'
   })
   // OrcaCompass's route states, read only when Orca gave none.
-  const routed = Object.fromEntries(['pending', 'running', 'completed', 'cancelled_after_consumption', 'failed_before_launch', 'released'].map((state) => [state, route(state).label]))
-  assert.deepEqual(routed, { pending: 'Waiting', running: 'Running', completed: 'Ended', cancelled_after_consumption: 'Not finished', failed_before_launch: 'Not launched', released: 'Released' })
+  const routed = Object.fromEntries(['pending', 'running', 'cancelled_after_consumption', 'failed_before_launch', 'completed', 'released'].map((state) => [state, route(state).label]))
+  assert.deepEqual(routed, { pending: 'In progress', running: 'In progress', cancelled_after_consumption: 'Stopped', failed_before_launch: 'Stopped', completed: 'Unknown', released: 'Unknown' })
 
-  // The three a person looks for first never share a colour or a shape.
-  assert.deepEqual([orca('succeeded'), orca('failed'), orca('ready')].map((status) => [status.tone, status.mark]), [['success', 'done'], ['danger', 'failed'], ['accent', 'live']])
-  // Only a worker that reported success is green; a route that was merely closed is not.
-  assert.equal(route('completed').tone, 'neutral')
+  // Five results at most, whatever is reported, each with one colour and one shape of its own.
+  const every = [...Object.keys(words).map(orca), ...Object.keys(routed).map(route), orca(null), route(null), orca('brand_new_state')]
+  const looks = new Map(every.map((status) => [status.label, `${status.tone} ${status.mark}`]))
+  assert.deepEqual([...looks.keys()].sort(), ['Done', 'Failed', 'In progress', 'Stopped', 'Unknown'])
+  for (const status of every) assert.equal(`${status.tone} ${status.mark}`, looks.get(status.label))
+  assert.equal(new Set([...looks.values()].map((look) => look.split(' ')[1])).size, 5)
+  assert.deepEqual([looks.get('Done'), looks.get('Failed'), looks.get('In progress')], ['success done', 'danger failed', 'accent live'])
+
+  // The sentence keeps what the word leaves out: no two states share one.
+  for (const status of every) assert.match(status.meaning, /^[A-Z].{20,}\.$/)
+  assert.equal(new Set(['starting', 'ready', 'stopping', 'failed', 'succeeded', 'stopped', 'abandoned', 'start_unknown', 'stop_unknown', 'unsupervised'].map((state) => orca(state).meaning)).size, 10)
+  assert.equal(new Set(Object.keys(routed).map((state) => route(state).meaning)).size, 6)
+  assert.match(orca('abandoned').meaning, /may still be running/)
+  assert.match(orca('stop_unknown').meaning, /may still be running/)
+  // Only a worker that reported success is Done; a route that was merely closed is not.
   assert.match(route('completed').meaning, /whether it succeeded is not known/)
-  // A worker that may still be running is flagged, not filed with the finished ones.
-  for (const state of ['start_unknown', 'stop_unknown', 'abandoned']) assert.equal(orca(state).tone, 'warning')
-  // Every status explains itself in a sentence.
-  for (const status of [...Object.keys(words).map(orca), ...Object.keys(routed).map(route), orca(null), orca('brand_new_state')]) assert.match(status.meaning, /^[A-Z].{20,}\.$/)
 
-  // Orca's state wins over the route's, and a state without words is shown as reported.
+  // Orca's state wins over the route's, and a state without words is quoted as reported.
   assert.equal(workerStatus({ outcome: 'failed', route: { ...workerEntry().route!, state: 'running' } }).label, 'Failed')
-  assert.equal(orca('brand_new_state').label, 'Brand new state')
-  assert.equal(workerStatus({ outcome: 'brand_new_state', route: { ...workerEntry().route!, state: 'running' } }).label, 'Brand new state')
-  assert.equal(orca(null).label, 'Unknown')
-  assert.equal(route(null).label, 'Unknown')
+  assert.match(orca('brand_new_state').meaning, /Orca reports this worker as “brand new state”/)
+  assert.match(route('brand_new_state').meaning, /OrcaCompass reports this worker as “brand new state”/)
+  assert.equal(workerStatus({ outcome: 'brand_new_state', route: { ...workerEntry().route!, state: 'running' } }).label, 'Unknown')
 })
 
 test('History: the list can be narrowed to one result', async () => {
   const panel = await open({ tab: 'history', requests: { 'compass.overview': ok(overview()), 'history.read': history(), 'history.detail': ok(workerDetail()) } })
   // Work in flight comes first, then what went wrong, then what finished.
-  assert.deepEqual(statusCounts(history().entries).map((item) => [item.status.label, item.count]), [['Running', 1], ['Failed', 1], ['Done', 1]])
+  const five = ['released', 'stopped', 'succeeded', 'failed', 'starting', 'ready', 'abandoned', 'start_unknown'].map((outcome, index) => workerEntry({ key: `k${index}`, outcome, route: null }))
+  assert.deepEqual(statusCounts(five).map((item) => [item.status.label, item.count]), [['In progress', 2], ['Failed', 1], ['Done', 1], ['Stopped', 2], ['Unknown', 2]])
+  assert.deepEqual(statusCounts(history().entries).map((item) => [item.status.label, item.count]), [['In progress', 1], ['Failed', 1], ['Done', 1]])
   const pressed = () => walk(panel.tree()).filter((node) => node.tag === 'button' && node.props.class === 'chip' && node.props['aria-pressed'] === 'true').map((node) => node.props['aria-label'])
   assert.deepEqual(pressed(), ['All, 3 workers'])
 
