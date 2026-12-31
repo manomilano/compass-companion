@@ -15,6 +15,7 @@ const app = new App(bridge, Date.now())
 let queued = false
 let lastReview: unknown = null
 let lastWorker: string | null = null
+let lastModel: string | null = null
 const render = (): void => {
   queued = false
   try {
@@ -29,6 +30,8 @@ const render = (): void => {
     lastReview = review
     if (app.state.workerFocus && lastWorker !== app.state.workerFocus) root.querySelector('.worker-detail')?.scrollIntoView({ block: 'nearest' })
     lastWorker = app.state.workerFocus
+    if (app.state.modelFocus && lastModel !== app.state.modelFocus) root.querySelector('.model-detail')?.scrollIntoView({ block: 'nearest' })
+    lastModel = app.state.modelFocus
   } catch (error) {
     // A drawing fault must not leave a half-drawn page that looks like it is still loading.
     console.error(error)

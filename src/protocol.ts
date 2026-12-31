@@ -1,8 +1,10 @@
 // The panel <-> worker contract, declared once: src/frame/app.ts and src/worker.ts both read it.
 import type { SettingsDraft } from './shared/settings.ts'
 import type {
+  Axis,
   Capabilities,
   InstallState,
+  ModelRanking,
   OperationState,
   Overview,
   Plan,
@@ -36,6 +38,8 @@ declare module 'orca' {
     'settings.save': { input: { draft: SettingsDraft; fingerprint: string }; output: Result<{ snapshot: SettingsSnapshot; notes: string[] }> }
     /** Always a dry run: nothing is reserved and no worker is launched. */
     'route.preview': { input: RoutePreviewRequest; output: Result<RoutePreview> }
+    /** The models this computer can route to, in OrcaCompass's order on one axis. Read-only. */
+    'models.read': { input: { axis: Axis }; output: Result<ModelRanking> }
     /** Orca's newest workers, joined with the routes of the last status read. Read-only. */
     'history.read': { output: WorkerHistory }
     /** The model one worker ran with, asked when its row is opened. */

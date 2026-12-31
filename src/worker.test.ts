@@ -22,6 +22,7 @@ const HANDLERS = [
   'install.run',
   'install.state',
   'install.wait',
+  'models.read',
   'route.preview',
   'settings.preview',
   'settings.read',
@@ -91,7 +92,7 @@ test('the worker registers exactly the handlers the panel’s contract names', (
   const orca = { panels: { handle: (name: string) => names.push(name) }, host: { call: async () => null } }
   wire(orca as never, fake.sys)
   assert.deepEqual([...names].sort(), HANDLERS)
-  assert.equal(names.length, 15)
+  assert.equal(names.length, 16)
   assert.match(PLUGIN_VERSION, /^\d+\.\d+\.\d+$/)
 })
 

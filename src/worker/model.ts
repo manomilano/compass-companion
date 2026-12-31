@@ -3,9 +3,13 @@
 import {
   TIERS,
   type AgentView,
+  type Axis,
+  type AxisScore,
+  type ModelRanking,
   type Overview,
   type Pin,
   type PoolView,
+  type RankedModel,
   type ReservationView,
   type RouteOption,
   type RoutePreview,
@@ -303,5 +307,38 @@ export function routePreview(value: unknown, requested: string, previewedAt: num
     options: optionLines,
     evidenceSource: str(r.evidenceSource),
     unexpectedReservation: r.reservation !== undefined && r.reservation !== null
+  }
+}
+
+function axisScore(value: unknown): AxisScore {
+  const r = rec(value)
+  return { score: num(r?.score), band: str(r?.band), label: str(r?.label), benchmarks: num(r?.benchmarks) }
+}
+
+/** `ranking --json`: the order is OrcaCompass's and is kept as given. */
+export function ranking(value: unknown, axis: Axis, fetchedAt: number): ModelRanking | null {
+  const r = rec(value)
+  if (!r || !Array.isArray(r.models)) return null
+  const models: RankedModel[] = []
+  for (const item of r.models.slice(0, 500)) {
+    const m = rec(item)
+    const id = m ? str(m.id) : null
+    if (!m || !id) continue
+    const axes = rec(m.axes)
+    models.push({
+      id,
+      class: str(m.class),
+      costTier: str(rec(m.cost)?.tier),
+      agents: strings(m.agents),
+      axes: { coding: axisScore(axes?.coding), agentic: axisScore(axes?.agentic), reasoning: axisScore(axes?.reasoning) }
+    })
+  }
+  const source = rec(list(r.sources)[0])
+  const dated = source ? Date.parse(str(source.dataDate) ?? '') : NaN
+  return {
+    axis,
+    models,
+    source: source ? { label: str(source.label), license: str(source.license), dataDate: Number.isFinite(dated) ? dated : null } : null,
+    fetchedAt
   }
 }

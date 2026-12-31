@@ -38,6 +38,8 @@ import type { InstallState } from './shared/types.ts'
 
 const ROUTES = 'Route per tier'
 const WORKERS = 'Worker history'
+const MODELS = 'Models'
+const PICKS = 'What OrcaCompass would pick right now'
 const ok = <T>(value: T) => ({ ok: true as const, value })
 const MUTATING = ['install.check', 'install.plan', 'install.run', 'install.retry', 'install.cancel', 'settings.save']
 
@@ -55,13 +57,14 @@ test('the masthead names OrcaCompass, its version and one status in words', asyn
   assert.ok(panel.sees('OrcaCompass'))
   assert.ok(panel.sees('1.2.0'))
   assert.ok(panel.sees('Installed') || panel.sees('Up to date'))
-  const mark = walk(panel.tree()).find((node) => node.tag === 'img')
-  assert.equal(mark?.props.src, 'mark.svg')
+  // The project's one-colour mark: one drawing per theme, and the stylesheet shows the right one.
+  const marks = walk(panel.tree()).filter((node) => node.tag === 'img')
+  assert.deepEqual(marks.map((node) => node.props.src), ['mark-on-dark.svg', 'mark-on-light.svg'])
 })
 
 test('clean profile: install is a plan first, and Cancel runs nothing', async () => {
   const panel = await open({ requests: { 'install.state': cleanInstall(), 'install.plan': ok(plan([cliStep()])) } })
-  assert.equal(panel.app.state.tab, 'install')
+  assert.equal(panel.app.state.tab, 'setup')
   assert.ok(panel.sees(/Not installed/))
   await panel.press('Install CLI')
   assert.deepEqual(panel.inputs('install.plan'), [{ workspaceKey: WORKSPACE_A, cli: true, copies: [], install: null }])
@@ -115,8 +118,8 @@ test('a confirmed plan runs, is followed to its end, and the state is read again
 
 test('selecting only the stale project copy plans only that copy', async () => {
   const panel = await open({ requests: { 'install.state': staleProjectInstall(), 'install.plan': ok(plan()) } })
-  await panel.press('Install')
-  await panel.press('Details')
+  await panel.press('Setup')
+  await panel.press('Installation details')
   await panel.toggle(/Skill · project/)
   await panel.press('Update selected (1)')
   assert.deepEqual(panel.inputs('install.plan'), [{ workspaceKey: WORKSPACE_A, cli: false, copies: [{ key: PROJECT_COPY_KEY, agentIds: [] }], install: null }])
@@ -124,8 +127,8 @@ test('selecting only the stale project copy plans only that copy', async () => {
 
 test('a CLI that is not outdated cannot be ticked for an update', async () => {
   const panel = await open()
-  await panel.press('Install')
-  await panel.press('Details')
+  await panel.press('Setup')
+  await panel.press('Installation details')
   assert.ok(!panel.sees('Update CLI'))
 })
 
@@ -141,8 +144,8 @@ test('agent names are read from the installer before a Skill plan is built', asy
   const panel = await open({
     requests: { 'install.state': () => (reads++ === 0 ? healthyInstall() : staleProjectInstall()), 'install.plan': ok(plan()) }
   })
-  await panel.press('Install')
-  await panel.press('Details')
+  await panel.press('Setup')
+  await panel.press('Installation details')
   await panel.toggle(/Skill · global/)
   await panel.press('Reinstall selected (1)')
   const order = panel.sent.filter((item) => item.name === 'install.plan' || (item.name === 'install.state' && (item.input as { inventory: boolean }).inventory)).map((item) => item.name)
@@ -173,14 +176,14 @@ test('a failed check says so and stays on screen after the state is read again',
 
 test('conflicting CLI paths are shown, not resolved', async () => {
   const panel = await open({ requests: { 'install.state': conflictInstall() } })
-  await panel.press('Install')
+  await panel.press('Setup')
   assert.ok(panel.sees('Conflict'))
   assert.ok(panel.sees(/More than one OrcaCompass installation/))
 })
 
 test('a remote workspace shows why project actions are unavailable', async () => {
   const panel = await open({ requests: { 'install.state': remoteInstall() } })
-  await panel.press('Install')
+  await panel.press('Setup')
   assert.ok(panel.sees('Remote project'))
   assert.ok(panel.sees(/never run on this computer/))
 })
@@ -241,8 +244,11 @@ test('Agents: unknown usage is never shown as zero', async () => {
   assert.equal(panel.names().filter((name) => MUTATING.includes(name)).length, 0)
 })
 
-test('Routing: a table per tier, and a row only ever asks for a dry-run preview', async () => {
-  const panel = await open({ tab: 'routing', requests: { 'compass.overview': ok(overview()), 'route.preview': ok(routePreview('ok')) } })
+test('Models: the picks are a table per tier, and a row only ever asks for a dry-run preview', async () => {
+  const panel = await open({ tab: 'models', requests: { 'compass.overview': ok(overview()), 'route.preview': ok(routePreview('ok')) } })
+  // The status behind the picks is only read once the section is opened.
+  assert.deepEqual(panel.inputs('compass.overview'), [])
+  await panel.press(PICKS)
   assert.deepEqual(panel.rows(ROUTES), ['light', 'daily', 'advanced', 'frontier'])
   assert.deepEqual(panel.cells(ROUTES, 'daily'), ['Daily', 'example-agent sample-model-1', 'low'])
   assert.equal(panel.cells(ROUTES, 'advanced')[1], 'Asks you')
@@ -256,14 +262,13 @@ test('Routing: a table per tier, and a row only ever asks for a dry-run preview'
   assert.ok(panel.sees('example-agent · sample-model-1 · low'), 'the route is written as agent, model and effort')
   assert.deepEqual(panel.rows('Next in line').length > 0, true)
 
-  assert.deepEqual([...new Set(panel.names())].sort(), ['compass.capabilities', 'compass.overview', 'history.read', 'install.state', 'route.preview'])
-  // The status is read before the history, which joins the routes it reported.
-  assert.ok(panel.names().indexOf('compass.overview') < panel.names().indexOf('history.read'))
+  assert.deepEqual([...new Set(panel.names())].sort(), ['compass.capabilities', 'compass.overview', 'install.state', 'models.read', 'route.preview'])
 })
 
-test('Routing: custom needs are a dry run too, shown as their own row', async () => {
-  const panel = await open({ tab: 'routing', requests: { 'compass.overview': ok(overview()), 'route.preview': ok(routePreview('ok')) } })
-  await panel.press('Custom needs')
+test('Models: your own needs are a dry run too, shown as their own row', async () => {
+  const panel = await open({ tab: 'models', requests: { 'compass.overview': ok(overview()), 'route.preview': ok(routePreview('ok')) } })
+  await panel.press(PICKS)
+  await panel.press('Try your own needs')
   await panel.choose('Coding', 'high')
   await panel.press('Preview')
   assert.deepEqual(panel.inputs('route.preview'), [{ needs: { coding: 'high', agentic: 'low', reasoning: 'low' } }])
@@ -271,14 +276,16 @@ test('Routing: custom needs are a dry run too, shown as their own row', async ()
   assert.equal(panel.names().filter((name) => MUTATING.includes(name)).length, 0)
 })
 
-test('Routing: the history says where each worker came from and what it was asked', async () => {
-  const panel = await open({ tab: 'routing', requests: { 'compass.overview': ok(overview()), 'history.read': history(), 'history.detail': ok(workerDetail()) } })
+test('History: each worker says which project it came from and what it was asked', async () => {
+  const panel = await open({ tab: 'history', requests: { 'compass.overview': ok(overview()), 'history.read': history(), 'history.detail': ok(workerDetail()) } })
   assert.deepEqual(panel.rows(WORKERS), ['dsp_sample0001', 'dsp_sample0002', 'dsp_sample0003'])
   assert.deepEqual(panel.cells(WORKERS, 'dsp_sample0001').slice(0, 3), ['Add a sample export button', 'sample-project', 'Running'])
   assert.deepEqual(panel.cells(WORKERS, 'dsp_sample0002').slice(0, 3), ['Review the sample parser', 'sample-library', 'Done'])
   // What Orca did not return stays Unknown: no request or origin is made up.
   assert.deepEqual(panel.cells(WORKERS, 'dsp_sample0003').slice(0, 3), ['Unknown', 'Unknown', 'Failed'])
-  assert.ok(panel.sees(/Showing the newest 3 workers/))
+  assert.ok(panel.sees('3 newest workers'))
+  // The status is read before the history, which joins the routes it reported.
+  assert.ok(panel.names().indexOf('compass.overview') < panel.names().indexOf('history.read'))
   assert.ok(!panel.sees('export-button'))
 
   // A row with a route on record shows it without asking Orca again.
@@ -304,29 +311,98 @@ test('Routing: the history says where each worker came from and what it was aske
   assert.equal(panel.names().filter((name) => MUTATING.includes(name)).length, 0)
 })
 
-test('Routing: without Orca’s list the routes are shown alone, with the reason', async () => {
+test('History: without Orca’s list the routes are shown alone, with the reason', async () => {
   const lone = workerEntry({ key: 'route:reservation-1', request: null, requestDetail: null, from: null, location: null, run: null, outcome: null, taskCreatedAt: null })
   const panel = await open({
-    tab: 'routing',
+    tab: 'history',
     requests: { 'compass.overview': ok(overview()), 'history.read': history({ entries: [lone], more: false, note: 'Orca did not list its workers, so where each one came from is not shown. Synthetic reason.' }) }
   })
   assert.ok(panel.sees(/Orca did not list its workers/))
   assert.deepEqual(panel.cells(WORKERS, 'route:reservation-1').slice(0, 3), ['Unknown', 'Unknown', 'Running'])
 })
 
-test('Routing: an empty history says so', async () => {
-  const panel = await open({ tab: 'routing', requests: { 'compass.overview': ok(overview()), 'history.read': history({ entries: [], more: false }) } })
+test('History: an empty history says so', async () => {
+  const panel = await open({ tab: 'history', requests: { 'compass.overview': ok(overview()), 'history.read': history({ entries: [], more: false }) } })
   assert.deepEqual(panel.rows(WORKERS), [])
   assert.ok(panel.sees('Orca has not launched a worker yet.'))
 })
 
-test('Routing: a dry run that reports a reservation is flagged', async () => {
-  const panel = await open({ tab: 'routing', requests: { 'compass.overview': ok(overview()), 'route.preview': ok(routePreview('ok', { unexpectedReservation: true })) } })
+test('Models: a dry run that reports a reservation is flagged', async () => {
+  const panel = await open({ tab: 'models', requests: { 'compass.overview': ok(overview()), 'route.preview': ok(routePreview('ok', { unexpectedReservation: true })) } })
+  await panel.press(PICKS)
   await panel.selectRows(ROUTES, ['light'])
   assert.ok(panel.titled('This dry run reported a reservation'))
 })
 
-test('the one Refresh reads the open tab again, and waits while settings are unsaved', async () => {
+test('Models: the ranking is OrcaCompass’s order for the chosen axis, with a search over it', async () => {
+  const panel = await open({ tab: 'models' })
+  assert.deepEqual(panel.inputs('models.read'), [{ axis: 'coding' }])
+  assert.deepEqual(panel.rows(MODELS), ['sample-model-9', 'sample-model-7', 'sample-model-4', 'sample-model-1', 'sample-model-x'])
+  assert.deepEqual(panel.cells(MODELS, 'sample-model-9'), ['sample-model-9sample-coder', 'Frontier', '91.5', 'xpremium'])
+  // A model without scores is listed where OrcaCompass put it, and never as a zero.
+  assert.deepEqual(panel.cells(MODELS, 'sample-model-x'), ['sample-model-xsample-coder', 'Unranked', '—', '—'])
+  assert.ok(panel.sees(/5 models, strongest first on coding/))
+  assert.ok(panel.sees(/Sample Benchmarks \(CC BY 4\.0\)/))
+
+  // Another axis is another question to OrcaCompass, asked once; its order is shown as given.
+  await panel.press('Agentic')
+  assert.deepEqual(panel.inputs('models.read'), [{ axis: 'coding' }, { axis: 'agentic' }])
+  assert.deepEqual(panel.rows(MODELS).slice(0, 2), ['sample-model-7', 'sample-model-9'])
+  assert.deepEqual(panel.cells(MODELS, 'sample-model-7').slice(1, 3), ['Frontierpartial', '88.2'])
+  await panel.press('Coding')
+  await panel.press('Agentic')
+  assert.equal(panel.inputs('models.read').length, 2)
+
+  // Searching narrows the list in place: by model, by agent or by band, and asks nothing.
+  const type = (text: string) => panel.app.set({ modelQuery: text })
+  type('example-agent')
+  assert.deepEqual(panel.rows(MODELS), ['sample-model-7', 'sample-model-4', 'sample-model-1'])
+  type('frontier sample-coder')
+  assert.deepEqual(panel.rows(MODELS), ['sample-model-7', 'sample-model-9'])
+  assert.ok(panel.sees(/2 of 5 models/))
+  type('no-such-model')
+  assert.deepEqual(panel.rows(MODELS), [])
+  assert.ok(panel.sees('No model matches your search.'))
+  assert.equal(panel.inputs('models.read').length, 2)
+  assert.equal(panel.names().filter((name) => MUTATING.includes(name)).length, 0)
+})
+
+test('Models: an opened model shows all three axes, and unknown scores stay unknown', async () => {
+  const panel = await open({ tab: 'models' })
+  await panel.selectRows(MODELS, ['sample-model-4'])
+  assert.ok(panel.sees(/Runs on example-agent · Advanced overall · standard cost/))
+  assert.ok(panel.sees('74.3 · Advanced'))
+  assert.ok(panel.sees('66 · Daily · estimated'))
+  await panel.selectRows(MODELS, ['sample-model-x'])
+  assert.ok(panel.sees(/Not ranked yet/))
+  assert.ok(panel.sees('No score reported'))
+})
+
+test('Models: a release without a ranking says so and asks for nothing', async () => {
+  const panel = await open({ requests: { 'compass.capabilities': capabilities({ ranking: false }) } })
+  await panel.press('Models')
+  assert.ok(panel.sees(/does not list a model ranking/))
+  assert.equal(panel.button('Coding'), null)
+  assert.deepEqual(panel.inputs('models.read'), [])
+  const failed = await open({ tab: 'models', requests: { 'models.read': { ok: false, error: { code: 'timeout', message: 'orcacompass ranking did not finish in time.' } } } })
+  assert.ok(failed.sees(/did not finish in time/))
+  assert.ok(failed.button('Try again'))
+})
+
+test('Setup: one page holds what is installed and the settings, and a missing CLI shows no settings', async () => {
+  const panel = await open({ tab: 'setup' })
+  assert.ok(panel.sees(/Shared by all projects/))
+  assert.ok(panel.sees('Which agents can take work?'))
+  assert.ok(panel.button('Installation details'))
+  assert.equal(panel.inputs('settings.read').length, 1)
+  const clean = await open({ requests: { 'install.state': cleanInstall() } })
+  assert.equal(clean.app.state.tab, 'setup')
+  assert.ok(clean.button('Install CLI'))
+  assert.ok(!clean.sees('Which agents can take work?'))
+  assert.deepEqual(clean.inputs('settings.read'), [])
+})
+
+test('the one Refresh reads the open tab again, and leaves unsaved settings alone', async () => {
   const panel = await open({ tab: 'overview', requests: { 'compass.overview': ok(overview()), 'settings.read': ok(settingsSnapshot()) } })
   const asked = (name: string) => panel.names().filter((item) => item === name).length
   assert.equal(asked('compass.overview'), 1)
@@ -334,15 +410,17 @@ test('the one Refresh reads the open tab again, and waits while settings are uns
   assert.equal(asked('compass.overview'), 2)
   assert.equal(asked('settings.read'), 0)
 
-  await panel.press('Settings')
+  await panel.press('Setup')
   assert.equal(asked('settings.read'), 1)
+  const installs = asked('install.state')
   await panel.press('Refresh')
   assert.equal(asked('settings.read'), 2)
-  // With an unsaved draft a reload would drop it, so Refresh does nothing until it is saved or discarded.
+  assert.equal(asked('install.state'), installs + 1)
+  // With an unsaved draft a reload would drop it, so Refresh then reads only what is installed.
   await panel.toggle('sample-coder')
-  assert.equal(panel.button('Refresh')?.props.disabled, true)
-  await assert.rejects(panel.press('Refresh'))
+  await panel.press('Refresh')
   assert.equal(asked('settings.read'), 2)
+  assert.equal(asked('install.state'), installs + 2)
   assert.ok(panel.sees('1 unsaved change'))
   assert.equal(panel.names().filter((name) => MUTATING.includes(name)).length, 0)
 })
@@ -352,18 +430,22 @@ test('tabs load their data once, and remember which one is selected', async () =
   const asked = (name: string) => panel.names().filter((item) => item === name).length
   const selected = () => walk(panel.tree()).filter((node) => node.props.role === 'tab' && node.props['aria-selected'] === 'true').map((node) => textOf(node))
   assert.deepEqual(selected(), ['Agents'])
-  assert.deepEqual(walk(panel.tree()).filter((node) => node.props.role === 'tab').map((node) => textOf(node)), ['Agents', 'Routing', 'Settings', 'Install'])
+  assert.deepEqual(walk(panel.tree()).filter((node) => node.props.role === 'tab').map((node) => textOf(node)), ['Agents', 'Models', 'History', 'Setup'])
   await panel.press('Agents')
-  await panel.press('Routing')
+  await panel.press('History')
+  await panel.press('Models')
+  await panel.press('History')
+  await panel.press('Models')
   await panel.press('Agents')
   assert.deepEqual(selected(), ['Agents'])
-  assert.equal(asked('compass.overview'), 1, 'Agents and Routing share one status read')
+  assert.equal(asked('compass.overview'), 1, 'Agents and History share one status read')
   assert.equal(asked('history.read'), 1)
+  assert.deepEqual(panel.inputs('models.read'), [{ axis: 'coding' }])
 })
 
 test('Settings: an edit is a draft; Discard drops it and Save sends it with the fingerprint', async () => {
   const saved = settingsSnapshot({ fingerprint: 'sample-fingerprint-2', values: { ...settingsSnapshot().values, agents: { 'example-agent': true, 'sample-coder': false } } })
-  const panel = await open({ tab: 'settings', requests: { 'settings.read': ok(settingsSnapshot()), 'settings.save': ok({ snapshot: saved, notes: ['Routing preferences saved.'] }) } })
+  const panel = await open({ tab: 'setup', requests: { 'settings.read': ok(settingsSnapshot()), 'settings.save': ok({ snapshot: saved, notes: ['Routing preferences saved.'] }) } })
   assert.ok(!panel.sees(/unsaved change/))
   await panel.toggle('sample-coder')
   assert.ok(panel.sees('1 unsaved change'))
@@ -382,7 +464,7 @@ test('Settings: an edit is a draft; Discard drops it and Save sends it with the 
 })
 
 test('Settings: Preview effect asks OrcaCompass and changes nothing', async () => {
-  const panel = await open({ tab: 'settings', requests: { 'settings.read': ok(settingsSnapshot()), 'settings.preview': ok(settingsPreview()) } })
+  const panel = await open({ tab: 'setup', requests: { 'settings.read': ok(settingsSnapshot()), 'settings.preview': ok(settingsPreview()) } })
   await panel.toggle('sample-coder')
   await panel.press('Preview effect')
   assert.equal(panel.inputs('settings.preview').length, 1)
@@ -391,7 +473,7 @@ test('Settings: Preview effect asks OrcaCompass and changes nothing', async () =
 })
 
 test('Settings: a billed route cannot be saved before it is acknowledged', async () => {
-  const panel = await open({ tab: 'settings', requests: { 'settings.read': ok(settingsSnapshot()), 'settings.save': ok({ snapshot: settingsSnapshot(), notes: [] }) } })
+  const panel = await open({ tab: 'setup', requests: { 'settings.read': ok(settingsSnapshot()), 'settings.save': ok({ snapshot: settingsSnapshot(), notes: [] }) } })
   await panel.press('Advanced settings')
   await panel.toggle('Allow accounts without quota data')
   assert.ok(panel.titled('This can lead to billed usage'))
@@ -404,7 +486,7 @@ test('Settings: a billed route cannot be saved before it is acknowledged', async
 
 test('Settings: a change made outside the panel is reported and the draft is kept', async () => {
   const panel = await open({
-    tab: 'settings',
+    tab: 'setup',
     requests: {
       'settings.read': ok(settingsSnapshot()),
       'settings.save': { ok: false as const, error: { code: 'changed_externally' as const, message: 'The settings changed outside this panel since you started editing. Nothing was saved.' } }
@@ -418,7 +500,7 @@ test('Settings: a change made outside the panel is reported and the draft is kep
 })
 
 test('Settings: Reset asks first and only proposes a draft', async () => {
-  const panel = await open({ tab: 'settings', requests: { 'settings.read': ok(settingsSnapshot()) } })
+  const panel = await open({ tab: 'setup', requests: { 'settings.read': ok(settingsSnapshot()) } })
   await panel.press('Advanced settings')
   await panel.press('Reset to defaults…')
   assert.ok(panel.titled('Reset routing preferences?'))
@@ -440,23 +522,23 @@ test('a worker that does not answer leaves a readable error and a way to retry',
   assert.ok(panel.button('Try again'))
 })
 
-test('Install summarizes each scope without a table and hides locations until Details', async () => {
+test('Install summarizes each scope without a table and hides locations until its details are opened', async () => {
   const current = { ...staleProjectInstall(), skills: [globalCopy()] }
-  const panel = await open({ tab: 'install', requests: { 'install.state': current } })
+  const panel = await open({ tab: 'setup', requests: { 'install.state': current } })
   assert.ok(panel.sees('Everything is up to date.'))
   assert.ok(panel.sees('sample-project'))
   assert.ok(panel.sees(/Skill All projects/))
   assert.ok(!panel.sees(/node_modules/))
   assert.ok(!walk(panel.tree()).some((node) => node.tag === 'table'))
-  await panel.press('Details')
+  await panel.press('Installation details')
   assert.ok(panel.sees(/node_modules/))
   assert.ok(panel.button('Load agent details'))
   assert.ok(panel.button('Add the Skill for an agent'))
-  const computer = await open({ tab: 'install', requests: { 'install.state': { ...current, skills: [], knownAgents: null, workspace: { key: 'none', name: null, location: 'none', note: null } } } })
+  const computer = await open({ tab: 'setup', requests: { 'install.state': { ...current, skills: [], knownAgents: null, workspace: { key: 'none', name: null, location: 'none', note: null } } } })
   assert.ok(computer.sees('This computer only'))
   assert.ok(computer.sees(/Skill Not installed/))
   assert.ok(computer.button('List my agents'))
-  const project = await open({ tab: 'install', requests: { 'install.state': staleProjectInstall() } })
+  const project = await open({ tab: 'setup', requests: { 'install.state': staleProjectInstall() } })
   assert.ok(project.sees(/project’s Skill is outdated/))
   assert.ok(project.button('Update'))
 })
@@ -464,12 +546,12 @@ test('Install summarizes each scope without a table and hides locations until De
 test('the header offers one confirmed update for both CLI and project Skill, from any tab', async () => {
   const state = { ...staleCliInstall(), skills: staleProjectInstall().skills }
   const steps = [cliStep({ command: 'npm install -g orcacompass@1.3.0', targetVersion: '1.3.0' }), skillStep({ targetVersion: '1.3.0' })]
-  const panel = await open({ tab: 'routing', requests: { 'install.state': state, 'install.plan': ok(plan(steps)) } })
+  const panel = await open({ tab: 'history', requests: { 'install.state': state, 'install.plan': ok(plan(steps)) } })
   const header = walk(panel.tree()).find((node) => node.tag === 'header')!
   assert.match(textOf(header), /CLI 1\.2\.0 → 1\.3\.0 · Skill outdated/)
   assert.ok(!panel.button('Check for updates'))
   await panel.press('Update')
-  assert.equal(panel.app.state.tab, 'install')
+  assert.equal(panel.app.state.tab, 'setup')
   assert.deepEqual(panel.inputs('install.plan'), [{ workspaceKey: WORKSPACE_A, cli: true, copies: [{ key: PROJECT_COPY_KEY, agentIds: [] }], install: null }])
   assert.ok(panel.sees(/Confirm these 2 steps/))
   assert.ok(panel.sees('npm install -g orcacompass@1.3.0'))
@@ -518,12 +600,15 @@ test('automatic status reads wait five minutes, require a visible status tab and
   assert.equal(STATUS_INTERVAL, 300_000)
   panel.app.tick(due - 1, true)
   panel.app.tick(due, false)
-  await panel.press('Install')
+  await panel.press('Setup')
   panel.app.tick(due, true)
-  await panel.press('Settings')
+  await panel.press('History')
+  panel.app.tick(due, true)
+  // The model ranking does not move with usage: only its picks section follows the status.
+  await panel.press('Models')
   panel.app.tick(due, true)
   assert.equal(reads, 1)
-  await panel.press('Routing')
+  await panel.press(PICKS)
   panel.app.tick(due, true)
   panel.app.tick(due + STATUS_INTERVAL, true)
   assert.equal(reads, 2)
@@ -540,7 +625,7 @@ test('automatic status reads wait five minutes, require a visible status tab and
 
 test('automatic refresh also waits for a worker detail request', async () => {
   const late = deferred<ReturnType<typeof workerDetail>>()
-  const panel = await open({ tab: 'routing', requests: { 'history.detail': async () => ok(await late.promise) } })
+  const panel = await open({ tab: 'history', requests: { 'history.detail': async () => ok(await late.promise) } })
   panel.app.focusWorker('dsp_sample0002')
   panel.app.tick(panel.app.state.now + STATUS_INTERVAL, true)
   assert.equal(panel.inputs('compass.overview').length, 1)
@@ -566,18 +651,19 @@ test('unsupported commands stay hidden and older releases can still show status'
     'compass.capabilities': capabilities({ routeDryRun: false, routeNeeds: false, skillOnlyInstall: false })
   } })
   assert.ok(!panel.button('Update'))
-  await panel.press('Install')
-  await panel.press('Details')
+  await panel.press('Setup')
+  await panel.press('Installation details')
   assert.ok(panel.sees(/does not support installing individual Skills/))
   assert.ok(!panel.button('Add the Skill for an agent'))
-  await panel.press('Routing')
+  await panel.press('Models')
+  await panel.press(PICKS)
   assert.ok(panel.sees(/does not support dry runs/))
-  assert.ok(!panel.button('Custom needs'))
+  assert.ok(!panel.button('Try your own needs'))
   assert.deepEqual(panel.inputs('route.preview'), [])
 })
 
 test('Settings exposes favorites and blocked models as separate editable questions', async () => {
-  const panel = await open({ tab: 'settings', requests: { 'settings.read': ok(settingsSnapshot()) } })
+  const panel = await open({ tab: 'setup', requests: { 'settings.read': ok(settingsSnapshot()) } })
   assert.ok(!panel.sees('Best model'))
   await panel.press('Which agent should each tier prefer?')
   await panel.choose('Daily', 'sample-coder')
@@ -592,7 +678,7 @@ test('Settings exposes favorites and blocked models as separate editable questio
 test('every state draws: each fixture profile on each tab', async () => {
   const installs = { clean: cleanInstall(), noNode: noNodeInstall(), healthy: healthyInstall(), staleProject: staleProjectInstall(), staleCli: staleCliInstall(), conflict: conflictInstall(), remote: remoteInstall() }
   for (const [name, install] of Object.entries(installs)) {
-    for (const tab of ['install', 'overview', 'routing', 'settings']) {
+    for (const tab of ['overview', 'models', 'history', 'setup']) {
       const panel = await open({ tab, requests: { 'install.state': install, 'compass.overview': ok(overview()), 'settings.read': ok(settingsSnapshot()) } })
       const drawn = walk(panel.tree())
       assert.ok(drawn.length > 10, `${name} on ${tab} draws`)

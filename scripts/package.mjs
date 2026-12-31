@@ -16,7 +16,7 @@ const SOURCE_DIR = 'src'
 /** The listing artwork, rendered by `npm run art` and named one by one. */
 const IMAGE_FILES = ['assets/icon.png', 'assets/cover.png']
 /** The panel uses Orca's fonts and theme. */
-const FRAME_FILES = ['src/frame/index.html', 'src/frame/style.css', 'src/frame/mark.svg']
+const FRAME_FILES = ['src/frame/index.html', 'src/frame/style.css', 'src/frame/mark-on-dark.svg', 'src/frame/mark-on-light.svg']
 /** PNG chunks an image may carry: pixels and colour only, never text or camera metadata. */
 const PNG_CHUNKS = new Set(['IHDR', 'PLTE', 'IDAT', 'IEND', 'sRGB', 'gAMA', 'cHRM', 'pHYs', 'sBIT', 'tRNS', 'bKGD'])
 const isRuntimeSource = (path) => /\.(ts|tsx)$/.test(path) && !/\.(test|check)\.tsx?$/.test(path) && !path.split('/').includes('fixtures')

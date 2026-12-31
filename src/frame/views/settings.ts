@@ -142,11 +142,11 @@ function pending(app: App, base: SettingsSnapshot, values: SettingsDraft): VNode
   )
 }
 
-export function settingsTab(app: App): VNode {
+export function settingsSections(app: App): VNode {
   const { snapshot: base, draft: values, settingsBusy, settingsError: error, settingsNotes: notes, confirmReset } = app.state
 
   if (!base || !values) {
-    if (settingsBusy) return skeleton('Reading the settings', 5)
+    if (settingsBusy || !error) return skeleton('Reading the settings', 4)
     return unread(error, 'Settings have not been read yet.', () => app.loadSettings())
   }
 

@@ -11,24 +11,25 @@ shows a command to run yourself, *none* = not in the panel and left untouched.
 
 | Function | Panel | Command the plugin runs | Needs | Tests |
 | --- | --- | --- | --- | --- |
-| Find the CLI, its version and conflicts | read (Install) | search path scan, `orcacompass --version` | any | `src/worker/discover.test.ts`, `src/worker/state.test.ts` |
-| Skill copies by scope, version and state | read (Install) | filesystem scan of agent folders, compared with the Skill bundled in the CLI | any | `src/worker/skills.test.ts` |
-| Agents that use each copy | read (Install, on request) | `npx -y skills@1 list [--global] --json` | npx | `src/worker/skills.test.ts`, `src/worker/state.test.ts` |
-| Check for a newer release | action (top bar or Install › Details) | `orcacompass update --check --json` | `update --check` | `src/worker/compass.test.ts`, `src/panel.test.ts` |
-| Install or update the CLI | confirmed action (top bar or Install) | `npm install -g orcacompass@<version>` | npm | `src/worker/ops.test.ts`, `scripts/integration.mjs` |
-| Install, update or repair a Skill | confirmed action (top bar or Install) | `orcacompass install --skill-only [--global] --yes --agent <id>` | `--skill-only` | `src/worker/ops.test.ts`, `scripts/integration.mjs` |
+| Find the CLI, its version and conflicts | read (Setup) | search path scan, `orcacompass --version` | any | `src/worker/discover.test.ts`, `src/worker/state.test.ts` |
+| Skill copies by scope, version and state | read (Setup) | filesystem scan of agent folders, compared with the Skill bundled in the CLI | any | `src/worker/skills.test.ts` |
+| Agents that use each copy | read (Setup, on request) | `npx -y skills@1 list [--global] --json` | npx | `src/worker/skills.test.ts`, `src/worker/state.test.ts` |
+| Check for a newer release | action (top bar or Setup › Installation details) | `orcacompass update --check --json` | `update --check` | `src/worker/compass.test.ts`, `src/panel.test.ts` |
+| Install or update the CLI | confirmed action (top bar or Setup) | `npm install -g orcacompass@<version>` | npm | `src/worker/ops.test.ts`, `scripts/integration.mjs` |
+| Install, update or repair a Skill | confirmed action (top bar or Setup) | `orcacompass install --skill-only [--global] --yes --agent <id>` | `--skill-only` | `src/worker/ops.test.ts`, `scripts/integration.mjs` |
 | Agents and their usage windows | read (Agents) | `orcacompass status --json` | `status --json` | `src/worker/model.test.ts`, `src/panel.test.ts` |
 | Agent priority | read (Agents) | `orcacompass route --tier daily --dry-run --json` when status lacks ordered buckets | `--dry-run`, otherwise status order | `src/worker/model.test.ts`, `src/worker/compass.test.ts`, `src/panel.test.ts` |
-| Read settings | read (Settings) | `orcacompass setup --json`, `update-mode --json`, `no-quota --json` | `setup --json` | `src/worker/compass.test.ts` |
-| Preview a settings change | action (Settings › Preview effect) | `orcacompass setup --preview --stdin --json` | `setup --preview` | `src/worker/compass.test.ts`, `scripts/integration.mjs` |
-| Save settings | confirmed action (Settings) | `orcacompass setup --apply --stdin --json`, `update-mode <notify\|off> --json`, `no-quota <on\|off> --json` | `setup --apply` | `src/worker/compass.test.ts`, `src/panel.test.ts`, `scripts/integration.mjs` |
-| Route preview by custom needs | action (Routing › Custom needs) | `orcacompass route --need coding=…,agentic=…,reasoning=… [--demand <d>] --dry-run --json` | `route --need` | `src/worker/compass.test.ts` |
-| What each tier routes to now | read (Routing, a table) | from `status --json` | `status --json` | `src/worker/model.test.ts`, `src/panel.test.ts` |
-| Why a tier routes there, and what is next in line | action (Routing, select a row) | `orcacompass route --tier <tier> --dry-run --json` | `--dry-run` | `src/worker/compass.test.ts`, `src/panel.test.ts` |
-| Routes held now and ended in the last hour | read (Routing › Worker history, joined by worker id) | from `status --json` | `status --json` | `src/worker/model.test.ts`, `src/worker/orca.test.ts` |
-| Worker history: the request and where it came from | read (Routing › Worker history) | `orca orchestration worker-list --limit 40 --full --json`, `run-list --limit 100 --json`, `task-list --run <id> --full --json` | Orca's command line | `src/worker/orca.test.ts`, `src/worker.test.ts`, `src/panel.test.ts` |
-| Project in From | read (Worker history) | host `workspace.list` and `project.list` when available | `workspace:read` | `src/worker/workspace.test.ts`, `src/worker/orca.test.ts`, `src/panel.test.ts` |
-| What a past worker ran with | action (Worker history, select a row without a route) | `orca orchestration worker-show --dispatch <id> --json` | Orca's command line | `src/worker/orca.test.ts`, `src/panel.test.ts` |
+| Read settings | read (Setup) | `orcacompass setup --json`, `update-mode --json`, `no-quota --json` | `setup --json` | `src/worker/compass.test.ts` |
+| Preview a settings change | action (Setup › Preview effect) | `orcacompass setup --preview --stdin --json` | `setup --preview` | `src/worker/compass.test.ts`, `scripts/integration.mjs` |
+| Save settings | confirmed action (Setup) | `orcacompass setup --apply --stdin --json`, `update-mode <notify\|off> --json`, `no-quota <on\|off> --json` | `setup --apply` | `src/worker/compass.test.ts`, `src/panel.test.ts`, `scripts/integration.mjs` |
+| Models this computer can route to, ranked per axis | read (Models, with a search) | `orcacompass ranking --axis <coding\|agentic\|reasoning> --json` | `ranking [--axis` | `src/worker/model.test.ts`, `src/worker/compass.test.ts`, `src/panel.test.ts` |
+| Route preview by custom needs | action (Models › picks › Try your own needs) | `orcacompass route --need coding=…,agentic=…,reasoning=… [--demand <d>] --dry-run --json` | `route --need` | `src/worker/compass.test.ts` |
+| What each tier routes to now | read (Models › What OrcaCompass would pick right now) | from `status --json` | `status --json` | `src/worker/model.test.ts`, `src/panel.test.ts` |
+| Why a tier routes there, and what is next in line | action (Models › picks, select a tier) | `orcacompass route --tier <tier> --dry-run --json` | `--dry-run` | `src/worker/compass.test.ts`, `src/panel.test.ts` |
+| Routes held now and ended in the last hour | read (History, joined by worker id) | from `status --json` | `status --json` | `src/worker/model.test.ts`, `src/worker/orca.test.ts` |
+| Worker history: the request and where it came from | read (History) | `orca orchestration worker-list --limit 40 --full --json`, `run-list --limit 100 --json`, `task-list --run <id> --full --json` | Orca's command line | `src/worker/orca.test.ts`, `src/worker.test.ts`, `src/panel.test.ts` |
+| Project in From | read (History) | host `workspace.list` and `project.list` when available | `workspace:read` | `src/worker/workspace.test.ts`, `src/worker/orca.test.ts`, `src/panel.test.ts` |
+| What a past worker ran with | action (History, select a row without a route) | `orca orchestration worker-show --dispatch <id> --json` | Orca's command line | `src/worker/orca.test.ts`, `src/panel.test.ts` |
 | The tier asked for, reasons and statistics of past routes | none: not recorded by any release | — | upstream change | `src/panel.test.ts` (says "No OrcaCompass route on record") |
 | A live route (launching a worker) | none, by design | — | — | `src/worker/compass.test.ts` (never built) |
 | Unattended CLI updates | copy | `orcacompass auto-update enable` (shown, never run) | — | `src/panel.test.ts` |
@@ -39,12 +40,13 @@ shows a command to run yourself, *none* = not in the panel and left untouched.
 On 0.3.3 the Daily dry run reports the full order in top-level `buckets`. Its
 `quota.buckets` describes the chosen agent only. Each agent's first appearance sets its
 position. Other usable agents follow in status order, then unavailable agents. The panel
-computes no scores. Status and previews use cached or bundled evidence with fetch disabled
+computes no scores. Status, rankings and previews use cached or bundled evidence with fetch disabled
 in the CLI child. The release check is separate and asks first if checks are disabled.
 
 Every 30 seconds the panel checks whether five minutes have elapsed since the last status
-read. Only visible Agents and Routing views can refresh automatically, and any pending
-request defers the read. Refresh on Routing also reads history. History uses the registered
+read. Only a visible Agents tab, or the open picks section of Models, can refresh
+automatically, and any pending request defers the read. The model ranking and History are
+read when opened or on Refresh. History uses the registered
 workspace project or matches its project ID or the repository ID in Orca's worktree ID
 against the project list. Older hosts without `project.list` can still report a workspace's
 project. No folder name is used to fill in a missing project.

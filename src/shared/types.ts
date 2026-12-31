@@ -19,6 +19,9 @@ export const LEVELS = ['min', 'low', 'mid', 'high', 'top'] as const
 export type Level = (typeof LEVELS)[number]
 export const DEMANDS = ['low', 'mid', 'high', 'top'] as const
 export type Demand = (typeof DEMANDS)[number]
+/** What a job can ask of a model; OrcaCompass scores every model on each. */
+export const AXES = ['coding', 'agentic', 'reasoning'] as const
+export type Axis = (typeof AXES)[number]
 
 /** A failure the panel can show as it is. `code` is stable; `message` is already redacted. */
 export interface Failure {
@@ -381,6 +384,35 @@ export interface RoutePreview {
   unexpectedReservation: boolean
 }
 
+/** One model's standing on one axis, as OrcaCompass reports it. Null is unknown, never zero. */
+export interface AxisScore {
+  score: number | null
+  /** light, daily, advanced or frontier. */
+  band: string | null
+  /** How firm the score is: measured, partial, estimated, assumed or unranked. */
+  label: string | null
+  benchmarks: number | null
+}
+
+export interface RankedModel {
+  id: string
+  /** The model's strength overall: its highest band. */
+  class: string | null
+  costTier: string | null
+  /** The agents on this computer that can run it. */
+  agents: string[]
+  axes: Record<Axis, AxisScore>
+}
+
+/** `ranking --axis <axis> --json`: the models this computer can route to, in OrcaCompass's order. */
+export interface ModelRanking {
+  axis: Axis
+  models: RankedModel[]
+  /** Where the scores come from, for the credit line. */
+  source: { label: string | null; license: string | null; dataDate: number | null } | null
+  fetchedAt: number
+}
+
 export interface Capabilities {
   cliVersion: string | null
   /** Command forms the installed CLI's own help lists. */
@@ -394,6 +426,7 @@ export interface Capabilities {
   routeDryRun: boolean
   routeNeeds: boolean
   skillOnlyInstall: boolean
+  ranking: boolean
   /** Not offered by any known release: decision history and statistics. */
   history: false
 }

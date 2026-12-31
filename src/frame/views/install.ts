@@ -129,7 +129,8 @@ function details(app: App, state: InstallState, locked: boolean): VNode {
   )
 }
 
-export function installTab(app: App): VNode {
+/** What is installed and the next step, with any plan or running operation above it. */
+export function installSummary(app: App): VNode {
   const { installState: state, installBusy, installError: error, plan, planError, operation } = app.state
   const locked = installBusy !== null || operation?.status === 'running' || !!plan
 
@@ -186,7 +187,14 @@ export function installTab(app: App): VNode {
         tools.map((item) => h('p', null, item.note ?? `${item.name} was not found.`))) : null,
       conflict ? callout('warning', null, h('p', null, state.warnings[0] ?? cli.statusText)) : null,
       nextStep()
-    ),
-    disclosure(app, 'install.details', 'Details', () => details(app, state, locked))
+    )
   )
+}
+
+/** Locations, copies, prerequisites and the by-hand controls, for the person who wants them. */
+export function installDetails(app: App): VNode | null {
+  const { installState: state, installBusy, plan, operation } = app.state
+  if (!state) return null
+  const locked = installBusy !== null || operation?.status === 'running' || !!plan
+  return disclosure(app, 'install.details', 'Installation details', () => details(app, state, locked))
 }

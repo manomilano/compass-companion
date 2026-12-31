@@ -53,6 +53,7 @@ export function wire(orca: OrcaWorkerApi, sys: System): void {
     return clean(await compass.saveSettings(input.draft, input.fingerprint, signal))
   })
   orca.panels.handle('route.preview', async (input, { signal }) => clean(await compass.routePreview(input, signal)))
+  orca.panels.handle('models.read', async (input, { signal }) => clean(await compass.ranking(input?.axis, signal)))
   orca.panels.handle('history.read', async (_input, { signal }) => clean(await workers.history(compass.lastReservations, signal)))
   orca.panels.handle('history.detail', async (input, { signal }) => clean(await workers.detail(input?.dispatchId, signal)))
 }

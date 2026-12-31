@@ -4,11 +4,13 @@
 import type { PluginRequests } from 'orca'
 import { cloneValues, defaultDraft, describeChanges, type SettingsDraft } from '../shared/settings.ts'
 import type {
+  Axis,
   Capabilities,
   Demand,
   Failure,
   InstallState,
   Level,
+  ModelRanking,
   OperationState,
   Overview,
   Plan,
@@ -25,7 +27,9 @@ import type {
 } from '../shared/types.ts'
 
 export const STATUS_INTERVAL = 5 * 60_000
-export const TAB_IDS = ['overview', 'routing', 'settings', 'install'] as const
+export const TAB_IDS = ['overview', 'models', 'history', 'setup'] as const
+/** The section of the Models tab that shows where each tier would go right now. */
+export const PICKS = 'models.picks'
 export type TabId = (typeof TAB_IDS)[number]
 
 export type RequestName = keyof PluginRequests
@@ -83,13 +87,23 @@ export interface State {
   confirmReset: boolean
   newBan: string
 
+  /** The model ranking per axis, as far as each was asked for. */
+  rankings: Partial<Record<Axis, ModelRanking>>
+  rankingBusy: boolean
+  rankingError: Failure | null
+  modelAxis: Axis
+  /** What the person typed to narrow the model list. */
+  modelQuery: string
+  /** The row open in the model list. */
+  modelFocus: string | null
+
   routes: Record<string, Result<RoutePreview>>
   routeBusy: string | null
   needCoding: Level
   needAgentic: Level
   needReasoning: Level
   needDemand: Demand | 'default'
-  /** The row open in the routing table: a tier, or `custom`. */
+  /** The row open in the table of picks: a tier, or `custom`. */
   routeFocus: string | null
 
   history: WorkerHistory | null
@@ -141,6 +155,7 @@ export class App {
   private lastRead = 0
   private installTicket = 0
   private overviewFlight: Promise<void> | null = null
+  private rankingLoads = 0
 
   constructor(bridge: Bridge, now: number) {
     this.bridge = bridge
@@ -175,6 +190,12 @@ export class App {
       billingAccepted: false,
       confirmReset: false,
       newBan: '',
+      rankings: {},
+      rankingBusy: false,
+      rankingError: null,
+      modelAxis: 'coding',
+      modelQuery: '',
+      modelFocus: null,
       routes: {},
       routeBusy: null,
       needCoding: 'mid',
@@ -227,7 +248,8 @@ export class App {
     if (!visible) return
     this.set({ now })
     const { tab, installState, operation } = this.state
-    if (tab !== 'overview' && tab !== 'routing') return
+    // Usage moves; the model ranking and the worker list are read when asked for.
+    if (tab !== 'overview' && !(tab === 'models' && this.isOpen(PICKS))) return
     if (!installState || installState.cli.status === 'missing' || operation?.status === 'running') return
     if (this.requests || this.overviewFlight || now - this.lastRead < STATUS_INTERVAL) return
     void this.loadOverview()
@@ -238,14 +260,20 @@ export class App {
     this.initial = false
     this.set({ tab: next, confirmCheck: false })
     const state = this.state
-    // Agents and Routing draw the same status answer, read once.
-    if (next === 'overview' && state.overview === null && state.installState?.cli.status !== 'missing') void this.loadOverview()
-    if (next === 'routing') {
-      if (state.installState?.cli.status === 'missing') return
-      if (state.overview === null) void this.loadRouting()
+    // Without the CLI there is nothing to ask: every tab says so and Setup offers the install.
+    if (state.installState?.cli.status === 'missing') return
+    if (next === 'overview' && state.overview === null) void this.loadOverview()
+    if (next === 'models') {
+      // A release known not to rank models is not asked; the tab says so instead.
+      if (!state.rankings[state.modelAxis] && state.capabilities?.ranking !== false) void this.loadRanking(state.modelAxis)
+      if (this.isOpen(PICKS) && state.overview === null) void this.loadOverview()
+    }
+    if (next === 'history') {
+      // The history joins the routes of the last status read, so that comes first.
+      if (state.overview === null) void this.loadWorkers()
       else if (state.history === null) void this.loadHistory()
     }
-    if (next === 'settings' && state.draft === null) void this.loadSettings()
+    if (next === 'setup' && state.installState && state.draft === null) void this.loadSettings()
   }
 
   isOpen(id: string, byDefault = false): boolean {
@@ -254,6 +282,8 @@ export class App {
 
   toggle(id: string, byDefault = false): void {
     this.set({ open: { ...this.state.open, [id]: !this.isOpen(id, byDefault) } })
+    // The picks come from the status, which the Models tab does not otherwise need.
+    if (id === PICKS && this.isOpen(id) && this.state.overview === null && this.state.installState?.cli.status !== 'missing') void this.loadOverview()
   }
 
   /** Whether the settings draft differs from what was read. */
@@ -266,12 +296,28 @@ export class App {
   refreshFor(): { tooltip: string; disabled: boolean; run: () => void } {
     const state = this.state
     if (state.tab === 'overview') return { tooltip: 'Read agents and usage again', disabled: state.overviewBusy, run: () => void this.loadOverview() }
-    if (state.tab === 'routing') return { tooltip: 'Read routes and workers again', disabled: state.overviewBusy || state.historyBusy, run: () => void this.loadRouting() }
-    if (state.tab === 'settings') {
-      const dirty = this.settingsDirty()
-      return { tooltip: dirty ? 'Save or discard your changes first' : 'Read the settings again', disabled: state.settingsBusy !== null || dirty, run: () => void this.loadSettings() }
+    if (state.tab === 'models') {
+      return {
+        tooltip: 'Read the model ranking again',
+        disabled: state.rankingBusy || state.overviewBusy,
+        run: () => {
+          this.set({ rankings: {} })
+          void this.loadRanking(state.modelAxis)
+          if (this.isOpen(PICKS)) void this.loadOverview()
+        }
+      }
     }
-    return { tooltip: 'Read again what is installed', disabled: state.installBusy !== null || state.operation?.status === 'running', run: () => void this.loadInstall(false) }
+    if (state.tab === 'history') return { tooltip: 'Read the workers again', disabled: state.overviewBusy || state.historyBusy, run: () => void this.loadWorkers() }
+    // Unsaved settings are the person's work: Refresh then reads only what is installed.
+    const dirty = this.settingsDirty()
+    return {
+      tooltip: dirty ? 'Read again what is installed. Settings wait for Save or Discard' : 'Read the installation and settings again',
+      disabled: state.installBusy !== null || state.settingsBusy !== null || state.operation?.status === 'running',
+      run: () => {
+        void this.loadInstall(false)
+        if (!dirty && state.installState?.cli.status !== 'missing') void this.loadSettings()
+      }
+    }
   }
 
   /** A workspace switch: nothing read for the old project may stay on screen. */
@@ -292,10 +338,12 @@ export class App {
       const rows = new Set(rowKeys(state))
       this.set({ installState: state, selected: this.state.selected.filter((key) => rows.has(key)) })
       if (this.state.capabilities?.cliVersion !== state.cli.installedVersion && !this.initial) void this.loadCapabilities()
-      if (this.initial) this.openTab(state.cli.status === 'missing' ? 'install' : 'overview')
+      if (this.initial) this.openTab(state.cli.status === 'missing' ? 'setup' : 'overview')
+      // Setup was opened before this answer, or the CLI has just been installed.
+      else if (this.state.tab === 'setup' && this.state.draft === null && !this.state.settingsBusy && state.cli.status !== 'missing') void this.loadSettings()
     } catch (error) {
       if (ticket === this.installTicket) {
-        if (this.initial) this.openTab('install')
+        if (this.initial) this.openTab('setup')
         this.set({ installError: failure(error).message })
       }
     } finally {
@@ -366,7 +414,7 @@ export class App {
   async reviewAll(): Promise<void> {
     const before = this.state.installState
     if (!before) return
-    this.openTab('install')
+    this.openTab('setup')
     const state = await this.withAgents(this.updateKeys(before))
     if (!state) return
     const keys = this.updateKeys(state)
@@ -416,9 +464,9 @@ export class App {
       this.set({ operation: answer.value.operation })
       if (answer.value.operation.status !== 'running') break
     }
-    this.set({ selected: [], newAgents: [], overview: null, routes: {}, routeFocus: null, checkedAt: null })
+    this.set({ selected: [], newAgents: [], overview: null, rankings: {}, routes: {}, routeFocus: null, checkedAt: null })
     await this.loadInstall(false)
-    if (this.state.tab === 'overview' || this.state.tab === 'routing') await this.loadOverview()
+    if (this.state.tab === 'overview') await this.loadOverview()
   }
 
   async runPlan(): Promise<void> {
@@ -498,8 +546,31 @@ export class App {
     }
   }
 
-  /** The Routing tab: the status first, because the history joins the routes it reports. */
-  async loadRouting(): Promise<void> {
+  /** One axis of the model ranking. Each axis is OrcaCompass's own order, so each is asked for. */
+  async loadRanking(axis: Axis): Promise<void> {
+    this.rankingLoads += 1
+    this.set({ rankingBusy: true, rankingError: null })
+    // An answer for an axis the person has since left is kept, but its error is not shown.
+    const shown = () => this.state.modelAxis === axis
+    try {
+      const answer = await this.request('models.read', { axis }, 60_000)
+      if (answer.ok) this.set({ rankings: { ...this.state.rankings, [axis]: answer.value } })
+      else if (shown()) this.set({ rankingError: answer.error })
+    } catch (error) {
+      if (shown()) this.set({ rankingError: failure(error) })
+    } finally {
+      this.rankingLoads -= 1
+      this.set({ rankingBusy: this.rankingLoads > 0 })
+    }
+  }
+
+  chooseAxis(axis: Axis): void {
+    this.set({ modelAxis: axis, rankingError: null })
+    if (!this.state.rankings[axis]) void this.loadRanking(axis)
+  }
+
+  /** The History tab: the status first, because the history joins the routes it reports. */
+  async loadWorkers(): Promise<void> {
     await this.loadOverview()
     await this.loadHistory()
   }
@@ -574,7 +645,7 @@ export class App {
       const answer = await this.request('settings.save', { draft, fingerprint: snapshot.fingerprint }, 120_000)
       if (answer.ok) {
         this.adopt(answer.value.snapshot)
-        this.set({ settingsNotes: answer.value.notes, overview: null, routes: {}, routeFocus: null })
+        this.set({ settingsNotes: answer.value.notes, overview: null, rankings: {}, routes: {}, routeFocus: null })
         if (snapshot.values.updateMode !== answer.value.snapshot.values.updateMode) await this.loadInstall(false)
       } else this.set({ settingsError: answer.error })
     } catch (error) {
@@ -602,7 +673,7 @@ export class App {
     void this.previewRoute(label, { tier: label as Tier })
   }
 
-  /** A dry run for needs the person picked, shown as its own row of the routing table. */
+  /** A dry run for needs the person picked, shown as its own row of the table of picks. */
   previewCustom(): void {
     const { needCoding, needAgentic, needReasoning, needDemand } = this.state
     this.set({ routeFocus: 'custom' })

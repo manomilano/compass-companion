@@ -16,7 +16,7 @@ OrcaCompass itself lives here:
 
 ## What it does
 
-The panel opens on **Agents** when the CLI is installed and **Install** otherwise.
+The panel opens on **Agents** when the CLI is installed and **Setup** otherwise.
 The top bar keeps the installed version, status and **Refresh** for the open tab in view.
 **Check for updates** asks npm once. If checks are off, you first choose whether to make an
 exception. When an update is known, the bar names the new CLI version or outdated Skill and
@@ -25,13 +25,15 @@ offers **Update**. Review the agents, scope, target and exact commands before pr
 | Tab | What you get |
 | --- | --- |
 | **Agents** | Routing agents first, with usage and resets. Select an agent for all its windows. Missing readings say *Unknown*. Quieter rows explain why an agent is unavailable. |
-| **Routing** | A preview of each tier’s agent, model and effort. Select a tier for a fresh dry run, reasons and alternatives, or open **Custom needs**. **Worker history** pairs each request with its project. Select a worker for the workspace, caller when reported, task excerpt, Run, model and any route still on record. |
-| **Settings** | Choose agents, favorites by tier, a usage limit and blocked models. **Advanced settings** holds release checks, accounts without quota data and Reset. Review the draft with Save and Discard. Reset asks first and only changes the draft. |
-| **Install** | See the focused project or computer-wide scope, CLI version and Skill coverage. Open **Details** for paths, tool versions, agent inventory, adding agents, or selecting individual copies to update or reinstall. |
+| **Models** | Every model your agents can run, strongest first as OrcaCompass ranks them for **Coding**, **Agentic** or **Reasoning** work, with its band from Light to Frontier. Search by model, agent or band. Select a model for all three scores. **What OrcaCompass would pick right now** shows each tier’s route, a dry run per tier and **Try your own needs**. |
+| **History** | The workers Orca launched: each request with the project it worked in. Select a worker for the workspace, caller when reported, task excerpt, Run, model and any route still on record. |
+| **Setup** | The focused project or computer-wide scope, CLI version and Skill coverage, then the settings: agents, favorites by tier, a usage limit and blocked models. **Advanced settings** holds release checks, accounts without quota data and Reset. Review the draft with Save and Discard. **Installation details** holds paths, tool versions, agent inventory, adding agents, and updating or reinstalling single copies. |
 
-Agents and Routing share one status read. While either is visible the panel refreshes status
-about every five minutes, waiting for pending requests to finish. The read time appears above
-the table. Refresh on Routing also reloads worker history. A selected route preview has its own
+The ranking is one `orcacompass ranking` read per axis, kept until you press Refresh. Its
+order and scores are OrcaCompass's; a model it has no scores for is listed as *Unranked*, never
+as zero. Agents, History and the picks share one status read. While Agents or the picks are
+visible the panel refreshes status about every five minutes, waiting for pending requests to
+finish. History is read when you open it or press Refresh. A selected dry run has its own
 timestamp. Reopen its row to run it again.
 
 Priority follows the first appearance of each agent in OrcaCompass’s ordered quota buckets.
@@ -103,7 +105,7 @@ Layout:
 
 ```text
 orca-plugin.json     manifest (id compass-companion)
-src/frame/           the panel: a page of its own (index.html, style.css, the mark)
+src/frame/           the panel: a page of its own (index.html, style.css, the two marks)
 src/frame/app.ts     panel state and the actions that change it
 src/frame/views/     the masthead, the tabs and each tab's view, as plain view trees
 src/frame/dom.ts     draws a view tree into the page and patches it on the next draw
@@ -125,8 +127,9 @@ sidebars. Open a row with Enter or Space, and move between tabs with the arrow k
 The warm gold accent highlights the selected route.
 
 The mark in the masthead, the listing icon and the cover is the OrcaCompass project's own
-(`art/brand/mark.svg`, copied unchanged to `src/frame/mark.svg`), used with that project's
-permission; it stays the project's and is not relicensed here.
+one-colour mark, as its site uses it (`mark-on-dark.svg` and `mark-on-light.svg`, copied
+unchanged to `src/frame/` and `art/brand/`), used with that project's permission; it stays
+the project's and is not relicensed here. The masthead shows the one drawn for the theme in use.
 
 ### Conventions
 

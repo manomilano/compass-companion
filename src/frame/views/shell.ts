@@ -3,12 +3,12 @@ import { TAB_IDS, type App, type TabId } from '../app.ts'
 import { STATUS_LABEL, type Tone } from '../format.ts'
 import { h, type VNode } from '../vnode.ts'
 import { agentsTab } from './agents.ts'
-import { installTab } from './install.ts'
+import { historyTab } from './history.ts'
+import { modelsTab } from './models.ts'
 import { actions, badge, button, callout } from './parts.ts'
-import { routingTab } from './routing.ts'
-import { settingsTab } from './settings.ts'
+import { setupTab } from './setup.ts'
 
-const TAB_LABEL: Record<TabId, string> = { install: 'Install', overview: 'Agents', routing: 'Routing', settings: 'Settings' }
+const TAB_LABEL: Record<TabId, string> = { overview: 'Agents', models: 'Models', history: 'History', setup: 'Setup' }
 
 /** Summarize the installation without relying on color. */
 export function headline(state: InstallState): { tone: Tone; label: string } {
@@ -49,7 +49,9 @@ function masthead(app: App): VNode {
   return h(
     'header',
     { class: 'mast' },
-    h('img', { class: 'mast-mark', src: 'mark.svg', alt: 'Compass Companion', width: '34', height: '34' }),
+    // The project's one-colour mark, in the variant drawn for the theme in use.
+    h('img', { class: 'mast-mark on-dark', src: 'mark-on-dark.svg', alt: '', width: '30', height: '30' }),
+    h('img', { class: 'mast-mark on-light', src: 'mark-on-light.svg', alt: '', width: '30', height: '30' }),
     h('div', { class: 'mast-text' },
       h('h1', { class: 'mast-title' }, h('span', null, 'OrcaCompass'), version && state?.cli.status !== 'stale' ? h('span', { class: 'mast-version' }, version) : null),
       h('div', { role: 'status' }, status ? badge(status.tone, status.label) : app.state.installError ? 'Unavailable' : 'Reading…')
@@ -84,7 +86,7 @@ function tabs(app: App): VNode {
 
 function body(app: App): VNode {
   const tab = app.state.tab
-  return tab === 'overview' ? agentsTab(app) : tab === 'routing' ? routingTab(app) : tab === 'settings' ? settingsTab(app) : installTab(app)
+  return tab === 'overview' ? agentsTab(app) : tab === 'models' ? modelsTab(app) : tab === 'history' ? historyTab(app) : setupTab(app)
 }
 
 export function panel(app: App): VNode {

@@ -2,10 +2,10 @@
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { assert, test } from 'orca/testing'
-import { createFakeSystem, exit, json, ok, sampleRoute, sampleSetup, sampleStatus, type FakeSystem } from '../fixtures/fake-system.ts'
+import { createFakeSystem, exit, helpText, json, ok, sampleRanking, sampleRoute, sampleSetup, sampleStatus, type FakeSystem } from '../fixtures/fake-system.ts'
 import { cloneValues, type SettingsDraft } from '../shared/settings.ts'
-import { DEMANDS, LEVELS, TIERS, type Capabilities } from '../shared/types.ts'
-import { Compass, FRESH_CHECK_MS, READ_COMMANDS, routeArgs, UPDATE_CHECK } from './compass.ts'
+import { AXES, DEMANDS, LEVELS, TIERS, type Capabilities } from '../shared/types.ts'
+import { Compass, FRESH_CHECK_MS, rankingArgs, READ_COMMANDS, routeArgs, UPDATE_CHECK } from './compass.ts'
 import { createRedactor } from './redact.ts'
 
 function setup(options: Parameters<typeof createFakeSystem>[0] = {}): { fake: FakeSystem; compass: Compass } {
@@ -215,6 +215,7 @@ test('capabilities come from the installed release’s own help, read once', asy
     routeDryRun: true,
     routeNeeds: true,
     skillOnlyInstall: true,
+    ranking: true,
     history: false
   }
   assert.deepEqual(first, expected)
@@ -238,11 +239,11 @@ test('help that could not be read is not remembered', async () => {
 test('a command the installed release does not list is reported as unsupported, and not run', async () => {
   const { fake, compass } = setup()
   withSettings(fake)
-  fake.help.omit = ['status', 'setupJson', 'setupPreview', 'setupApply', 'updateCheck', 'updateMode', 'noQuota', 'route', 'routeNeeds', 'install']
+  fake.help.omit = ['status', 'setupJson', 'setupPreview', 'setupApply', 'updateCheck', 'updateMode', 'noQuota', 'route', 'routeNeeds', 'install', 'ranking']
   const capabilities = await compass.capabilities()
   for (const [key, value] of Object.entries(capabilities)) if (key !== 'cliVersion') assert.equal(value, false, key)
   const draft: SettingsDraft = { agents: {}, pins: { light: null, daily: null, advanced: null, frontier: null }, banModels: [], preferRiskLimit: 90, updateMode: 'notify', noQuota: false }
-  for (const answer of [await compass.overview(), await compass.settings(), await compass.checkForUpdates(), await compass.routePreview({ tier: 'daily' }), await compass.saveSettings(draft, 'absent')]) {
+  for (const answer of [await compass.overview(), await compass.settings(), await compass.checkForUpdates(), await compass.routePreview({ tier: 'daily' }), await compass.ranking('coding'), await compass.saveSettings(draft, 'absent')]) {
     assert.equal(answer.ok, false)
     if (!answer.ok) assert.equal(answer.error.code, 'unsupported')
   }
@@ -614,4 +615,45 @@ test('a failed priority dry run leaves the status usable', async () => {
   assert.ok(result.ok)
   assert.deepEqual(result.value.priority, [])
   assert.equal(result.value.agents.length, 3)
+})
+
+test('the ranking is one fixed command per axis, and anything else is refused before the CLI runs', async () => {
+  for (const axis of AXES) assert.deepEqual(rankingArgs(axis), ['ranking', '--axis', axis, '--json'])
+  for (const bad of ['overall', 'coding --json; rm', '', null, undefined, 3, ['coding']]) assert.equal(rankingArgs(bad), null)
+
+  const { fake, compass } = setup()
+  fake.when((call) => call.tool === 'cli' && call.args[0] === 'ranking', json(sampleRanking()))
+  const refused = await compass.ranking('coding; echo')
+  assert.equal(refused.ok, false)
+  assert.equal(!refused.ok && refused.error.code, 'invalid_input')
+  assert.equal(fake.calls.filter((call) => call.args[0] === 'ranking').length, 0)
+
+  const answer = await compass.ranking('agentic')
+  assert.ok(answer.ok)
+  const call = fake.calls.find((item) => item.args[0] === 'ranking')!
+  assert.deepEqual(call.args, ['ranking', '--axis', 'agentic', '--json'])
+  // Like every read, it cannot start a release lookup or fetch evidence from the panel.
+  assert.equal(call.env?.ORCACOMPASS_UPDATE, 'off')
+  assert.match(String(call.env?.NODE_OPTIONS), /fetch=undefined/)
+  if (!answer.ok) return
+  assert.equal(answer.value.axis, 'agentic')
+  // The order is the CLI's, kept as given.
+  assert.deepEqual(answer.value.models.map((model) => model.id), ['sample-model-9', 'sample-model-1', 'sample-model-x'])
+  assert.deepEqual(answer.value.models[0]!.axes.agentic, { score: 84, band: 'frontier', label: 'measured', benchmarks: 3 })
+  assert.equal(answer.value.models[2]!.axes.coding.score, null)
+  assert.deepEqual(answer.value.source, { label: 'Sample Benchmarks', license: 'CC BY 4.0', dataDate: Date.parse('2025-12-31T00:00:00.000Z') })
+})
+
+test('a release without a ranking, or one that answers nonsense, is a typed failure', async () => {
+  const old = setup()
+  old.fake.when((call) => call.tool === 'cli' && call.args[0] === '--help', ok(helpText(['ranking'])))
+  assert.equal((await old.compass.capabilities()).ranking, false)
+  const unsupported = await old.compass.ranking('coding')
+  assert.equal(!unsupported.ok && unsupported.error.code, 'unsupported')
+  assert.equal(old.fake.calls.filter((call) => call.args[0] === 'ranking').length, 0)
+
+  const odd = setup()
+  odd.fake.when((call) => call.tool === 'cli' && call.args[0] === 'ranking', json({ models: 'none' }))
+  const answer = await odd.compass.ranking('coding')
+  assert.equal(!answer.ok && answer.error.code, 'invalid_json')
 })

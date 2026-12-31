@@ -76,7 +76,8 @@ export const HELP_LINES: Record<string, string> = {
   noQuota: '  no-quota [on|off] [--json]            Allow accounts without quota data',
   route: '  route --tier <tier> [--dry-run] [--json]',
   routeNeeds: '  route --need coding=<l>,agentic=<l>,reasoning=<l> [--demand <d>]',
-  install: '  install [--skill-only] [--global] [--yes] [--agent <id>]'
+  install: '  install [--skill-only] [--global] [--yes] [--agent <id>]',
+  ranking: '  ranking [--axis <coding|agentic|reasoning>] [--json]'
 }
 
 export function helpText(omit: readonly string[] = []): string {
@@ -366,5 +367,19 @@ export function sampleRoute(extra: Record<string, unknown> = {}): Record<string,
     skipped: [{ agent: 'quiet-agent', reason: 'not installed' }],
     evidenceSource: 'cache',
     ...extra
+  }
+}
+
+/** A synthetic `ranking --axis … --json` answer: two scored models and one without scores. */
+export function sampleRanking(): Record<string, unknown> {
+  const axis = (score: number, band: string) => ({ score, evidence: score, benchmarks: 3, label: 'measured', band })
+  return {
+    generatedAt: '2026-01-01T00:00:00.000Z',
+    sources: [{ id: 'sample', label: 'Sample Benchmarks', url: 'https://benchmarks.example', license: 'CC BY 4.0', dataDate: '2025-12-31T00:00:00.000Z' }],
+    models: [
+      { id: 'sample-model-9', class: 'frontier', cost: { tier: 'xpremium', blended: 16 }, axes: { coding: axis(91.5, 'frontier'), agentic: axis(84, 'frontier'), reasoning: axis(93, 'frontier') }, agents: ['sample-coder'] },
+      { id: 'sample-model-1', class: 'light', cost: { tier: 'economy', blended: 0.5 }, axes: { coding: axis(41, 'light'), agentic: axis(22.5, 'light'), reasoning: axis(55, 'light') }, agents: ['example-agent'] },
+      { id: 'sample-model-x', class: null, cost: null, axes: { coding: { score: null, band: null, label: null }, agentic: { score: null, band: null, label: null }, reasoning: { score: null, band: null, label: null } }, agents: ['sample-coder'] }
+    ]
   }
 }

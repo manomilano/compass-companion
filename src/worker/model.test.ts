@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { bool, list, num, overview, rec, routeOption, routePreview, settingsSnapshot, str, strings, tierPicks, updateInfo } from './model.ts'
+import { bool, list, num, overview, ranking, rec, routeOption, routePreview, settingsSnapshot, str, strings, tierPicks, updateInfo } from './model.ts'
 
 // Every document here is synthetic: invented agents, models and numbers shaped like CLI output.
 const same = (text: string) => text
@@ -438,4 +438,39 @@ test('a preview with no route has no pick and no invented numbers', () => {
   assert.equal(noQuota.pick!.model, null)
   assert.deepEqual(noQuota.options, [])
   assert.deepEqual(noQuota.scores, [])
+})
+
+test('a ranking keeps the given order, and a missing score, band or source stays unknown', () => {
+  assert.equal(ranking(null, 'coding', 1), null)
+  assert.equal(ranking({ models: {} }, 'coding', 1), null)
+  const view = ranking(
+    {
+      sources: [{ label: 'Sample Benchmarks', dataDate: 'not a date' }],
+      models: [
+        { id: 'sample-model-2', class: 'daily', cost: { tier: 'standard' }, agents: ['example-agent', 7], axes: { coding: { score: 60.25, band: 'daily', label: 'partial', benchmarks: 1 }, agentic: { score: '70' } } },
+        { class: 'frontier' },
+        'sample-model-3',
+        { id: 'sample-model-9', axes: null }
+      ]
+    },
+    'coding',
+    42
+  )!
+  assert.equal(view.fetchedAt, 42)
+  assert.deepEqual(view.models.map((model) => model.id), ['sample-model-2', 'sample-model-9'])
+  assert.deepEqual(view.models[0], {
+    id: 'sample-model-2',
+    class: 'daily',
+    costTier: 'standard',
+    agents: ['example-agent'],
+    axes: {
+      coding: { score: 60.25, band: 'daily', label: 'partial', benchmarks: 1 },
+      // A score that is not a number is unknown, never zero.
+      agentic: { score: null, band: null, label: null, benchmarks: null },
+      reasoning: { score: null, band: null, label: null, benchmarks: null }
+    }
+  })
+  assert.deepEqual(view.models[1], { id: 'sample-model-9', class: null, costTier: null, agents: [], axes: { coding: { score: null, band: null, label: null, benchmarks: null }, agentic: { score: null, band: null, label: null, benchmarks: null }, reasoning: { score: null, band: null, label: null, benchmarks: null } } })
+  assert.deepEqual(view.source, { label: 'Sample Benchmarks', license: null, dataDate: null })
+  assert.equal(ranking({ models: [] }, 'reasoning', 1)!.source, null)
 })

@@ -4,7 +4,8 @@
 import { App, type Bridge, type WorkspaceContext } from '../frame/app.ts'
 import { panel as view } from '../frame/views/shell.ts'
 import { textOf, walk, type VNode } from '../frame/vnode.ts'
-import { capabilities, healthyInstall, history, NOW, overview, WORKSPACE_A } from './views.ts'
+import type { Axis } from '../shared/types.ts'
+import { capabilities, healthyInstall, history, NOW, overview, ranking, settingsSnapshot, WORKSPACE_A } from './views.ts'
 
 export interface Sent {
   name: string
@@ -73,6 +74,8 @@ export async function open(options: { requests?: Record<string, Answer>; tab?: s
     'compass.capabilities': capabilities(),
     'history.read': history(),
     'compass.overview': { ok: true, value: overview() },
+    'settings.read': { ok: true, value: settingsSnapshot() },
+    'models.read': (input: unknown) => ({ ok: true, value: ranking((input as { axis: Axis }).axis) }),
     ...options.requests
   }
   let pending = 0

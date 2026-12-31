@@ -5,11 +5,14 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { buildPatch, describeChanges, isEmptyPatch, validateDraft, type SettingsDraft } from '../shared/settings.ts'
 import {
+  AXES,
   DEMANDS,
   LEVELS,
   TIERS,
   type Capabilities,
+  type Axis,
   type Failure,
+  type ModelRanking,
   type Overview,
   type ReservationView,
   type Result,
@@ -21,7 +24,7 @@ import {
 } from '../shared/types.ts'
 import { CLI_NAME, cliTarget, discoverCli, type CliTarget } from './discover.ts'
 import { displayCommand } from './exec.ts'
-import { bucketOrder, overview, rec, routePreview, settingsSnapshot, str, tierPicks, updateInfo, bool } from './model.ts'
+import { bucketOrder, overview, ranking, rec, routePreview, settingsSnapshot, str, tierPicks, updateInfo, bool } from './model.ts'
 import { briefError } from './redact.ts'
 import type { System } from './system.ts'
 
@@ -53,6 +56,11 @@ export function routeArgs(request: RoutePreviewRequest): string[] | null {
   if (!request.tier || !(TIERS as readonly string[]).includes(request.tier)) return null
   if (request.demand !== undefined && !(DEMANDS as readonly string[]).includes(request.demand)) return null
   return ['route', '--tier', request.tier, ...(request.demand ? ['--demand', request.demand] : []), ...tail]
+}
+
+/** The ranking for one axis; null for anything that is not an axis. */
+export function rankingArgs(axis: unknown): string[] | null {
+  return (AXES as readonly unknown[]).includes(axis) ? ['ranking', '--axis', axis as string, '--json'] : null
 }
 
 function fail(code: Failure['code'], message: string, extra: Partial<Failure> = {}): { ok: false; error: Failure } {
@@ -113,9 +121,9 @@ export class Compass {
     // Check for updates does. The variable can only turn checks off, never on.
     const env = { ...this.sys.env }
     if (!options.allowUpdateCheck) env.ORCACOMPASS_UPDATE = 'off'
-    // Status and dry runs may fetch evidence on a cache miss even with release checks off.
+    // Status, rankings and dry runs may fetch evidence on a cache miss even with release checks off.
     // Disable Node's fetch in these child processes only, so the CLI uses its offline fallback.
-    if (args[0] === 'status' || args[0] === 'route') {
+    if (args[0] === 'status' || args[0] === 'route' || args[0] === 'ranking') {
       env.NODE_OPTIONS = [env.NODE_OPTIONS, '--import=data:text/javascript,globalThis.fetch=undefined'].filter(Boolean).join(' ')
     }
     const result = await this.sys.run(target.file, [...target.prefix, ...args], {
@@ -156,6 +164,7 @@ export class Compass {
       routeDryRun: has(/--dry-run/) && has(/^\s*route\b/m),
       routeNeeds: has(/route --need/),
       skillOnlyInstall: has(/--skill-only/),
+      ranking: has(/^\s*ranking \[--axis/m),
       history: false
     }
     if (help?.ok) this.capabilityCache = { key, value }
@@ -314,6 +323,17 @@ export class Compass {
       : `${request.tier}${request.demand ? `, demand ${request.demand}` : ''}`
     const view = routePreview(answer.value, requested, this.sys.now())
     return view ? { ok: true, value: view } : fail('invalid_json', 'OrcaCompass answered route with an unexpected document.')
+  }
+
+  /** The models this computer can route to, ordered by OrcaCompass on one axis. Read-only. */
+  async ranking(axis: unknown, signal?: AbortSignal): Promise<Result<ModelRanking>> {
+    const args = rankingArgs(axis)
+    if (!args) return fail('invalid_input', 'Choose coding, agentic or reasoning.')
+    if (!(await this.capabilities(signal)).ranking) return this.resolve() ? this.unsupported('a model ranking') : fail('not_installed', 'OrcaCompass is not installed on this computer.')
+    const answer = await this.json(args, { signal, timeoutMs: 45_000 })
+    if (!answer.ok) return answer
+    const view = ranking(answer.value, axis as Axis, this.sys.now())
+    return view ? { ok: true, value: view } : fail('invalid_json', 'OrcaCompass answered ranking with an unexpected document.')
   }
 
   /** Whether automatic updates are on, from the last status seen; null when not known. */

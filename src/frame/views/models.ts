@@ -1,0 +1,145 @@
+// P2: the models this computer can route to, strongest first on the axis a job leans on, with a
+// search. The order and every score are OrcaCompass's own; the panel only narrows the list.
+import { AXES, type Axis, type AxisScore, type ModelRanking, type RankedModel } from '../../shared/types.ts'
+import { PICKS, type App } from '../app.ts'
+import { score } from '../format.ts'
+import { h, type VNode } from '../vnode.ts'
+import { disclosure, failureNote, muted, relative, sectionLabel, skeleton, table, unread } from './parts.ts'
+import { routePicks } from './picks.ts'
+
+const AXIS_LABEL: Record<Axis, string> = { coding: 'Coding', agentic: 'Agentic', reasoning: 'Reasoning' }
+const AXIS_HINT: Record<Axis, string> = {
+  coding: 'How hard the code is to write',
+  agentic: 'How much the job runs on its own with tools',
+  reasoning: 'How hard the problem is to think through'
+}
+const BAND_LABEL: Record<string, string> = { light: 'Light', daily: 'Daily', advanced: 'Advanced', frontier: 'Frontier' }
+
+function band(value: string | null): string {
+  return value === null ? 'Unranked' : (BAND_LABEL[value] ?? value)
+}
+
+/** Every word typed has to appear in the model, one of its agents, its band or its cost tier. */
+export function matches(model: RankedModel, axis: Axis, query: string): boolean {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  if (!words.length) return true
+  const text = [model.id, ...model.agents, band(model.axes[axis].band), model.costTier ?? ''].join(' ').toLowerCase()
+  return words.every((word) => text.includes(word))
+}
+
+/** A score as a bar. It is a position on OrcaCompass's 0 to 100 scale, not a health reading. */
+function bar(label: string, value: number): VNode {
+  return h('progress', { class: 'meter meter-plain', max: '100', value: String(Math.max(0, Math.min(100, value))), 'aria-label': label })
+}
+
+/** Scores that are not fully measured say so beside the band. */
+function firmness(axis: AxisScore): string | null {
+  return axis.label && axis.label !== 'measured' ? axis.label : null
+}
+
+function axisLine(model: RankedModel, axis: Axis, current: Axis): VNode {
+  const value = model.axes[axis]
+  const words = value.score === null ? 'No score reported' : [score(value.score), band(value.band), firmness(value)].filter(Boolean).join(' · ')
+  return h(
+    'div',
+    { class: 'pool' },
+    h('div', { class: 'between' }, h('span', { class: axis === current ? 'strong' : undefined }, AXIS_LABEL[axis]), h('span', { class: 'muted' }, words)),
+    value.score === null ? null : bar(`${model.id} ${AXIS_LABEL[axis]} score`, value.score)
+  )
+}
+
+function modelCard(model: RankedModel, current: Axis): VNode {
+  const facts = [model.class ? `${band(model.class)} overall` : 'Not ranked yet', model.costTier ? `${model.costTier} cost` : null].filter(Boolean).join(' · ')
+  return h(
+    'section',
+    { class: 'card model-detail' },
+    h('h3', { class: 'card-title' }, model.id),
+    muted(model.agents.length ? `Runs on ${model.agents.join(', ')}` : 'No agent on this computer lists it', ` · ${facts}`),
+    AXES.map((axis) => axisLine(model, axis, current))
+  )
+}
+
+function axisPicker(app: App): VNode {
+  const current = app.state.modelAxis
+  return h(
+    'div',
+    { class: 'segments', role: 'radiogroup', 'aria-label': 'Rank models by' },
+    AXES.map((axis) => h('button', { type: 'button', role: 'radio', class: 'segment', 'aria-checked': String(axis === current), title: AXIS_HINT[axis], onclick: () => app.chooseAxis(axis) }, AXIS_LABEL[axis]))
+  )
+}
+
+function list(app: App, data: ModelRanking): (VNode | null)[] {
+  const { modelAxis: axis, modelQuery: query, modelFocus, now } = app.state
+  const shown = data.models.filter((model) => matches(model, axis, query))
+  const open = shown.find((model) => model.id === modelFocus) ?? null
+  const source = data.source
+  return [
+    table({
+      label: 'Models',
+      columns: [
+        { key: 'model', label: 'Model' },
+        { key: 'band', label: 'Band', class: 'band' },
+        { key: 'score', label: AXIS_LABEL[axis], class: 'num' },
+        { key: 'cost', label: 'Cost', class: 'wide' }
+      ],
+      rows: shown.map((model) => {
+        const value = model.axes[axis]
+        const note = firmness(value)
+        return {
+          key: model.id,
+          quiet: value.score === null,
+          cells: {
+            model: [h('strong', null, model.id), h('span', { class: 'model' }, model.agents.join(', ') || 'No agent')],
+            band: [band(value.band), note ? h('span', { class: 'model' }, note) : null],
+            // No score is never a zero: a dash, and the row sits where OrcaCompass put it.
+            score: value.score === null ? '—' : [h('span', { class: 'used' }, score(value.score)), bar(`${model.id} ${AXIS_LABEL[axis]} score`, value.score)],
+            cost: model.costTier ?? '—'
+          }
+        }
+      }),
+      mode: 'single',
+      selected: open ? [open.id] : [],
+      onSelect: (keys) => app.set({ modelFocus: keys[0] ?? null }),
+      empty: query.trim() ? 'No model matches your search.' : 'OrcaCompass listed no models.',
+      scroll: true
+    }),
+    open ? modelCard(open, axis) : null,
+    muted(
+      shown.length === data.models.length ? `${data.models.length} models` : `${shown.length} of ${data.models.length} models`,
+      `, strongest first on ${AXIS_LABEL[axis].toLowerCase()}. `,
+      source?.label ? ['Scored by OrcaCompass from ', source.label, source.license ? ` (${source.license})` : null, source.dataDate !== null ? [' data of ', relative(source.dataDate, now)] : null, '.'] : 'Scored by OrcaCompass.'
+    )
+  ]
+}
+
+export function modelsTab(app: App): VNode {
+  const { rankings, rankingBusy, rankingError: error, modelAxis: axis, modelQuery: query, capabilities, installState } = app.state
+
+  if (installState?.cli.status === 'missing') return muted('Install OrcaCompass to see how it ranks your models.')
+  if (capabilities && !capabilities.ranking) return muted('This OrcaCompass does not list a model ranking. Update it to see one.')
+
+  const data = rankings[axis]
+  return h(
+    'div',
+    { class: 'stack-lg' },
+    h(
+      'div',
+      { class: 'stack' },
+      h('div', { class: 'between' }, sectionLabel('Models on this computer'), data ? muted(rankingBusy ? 'Refreshing…' : ['Read ', relative(data.fetchedAt, app.state.now)]) : null),
+      h('input', {
+        type: 'search',
+        class: 'search',
+        placeholder: 'Search a model, agent or band',
+        'aria-label': 'Search models',
+        spellcheck: 'false',
+        autocomplete: 'off',
+        value: query,
+        oninput: (event: Event) => app.set({ modelQuery: (event.target as HTMLInputElement).value })
+      }),
+      axisPicker(app)
+    ),
+    error && data ? failureNote(error) : null,
+    data ? list(app, data) : rankingBusy || !installState ? skeleton(`Asking OrcaCompass for its ${axis} ranking`, 6) : unread(error, 'The ranking has not been read yet.', () => app.loadRanking(axis)),
+    capabilities?.status ? disclosure(app, PICKS, 'What OrcaCompass would pick right now', () => routePicks(app)) : null
+  )
+}

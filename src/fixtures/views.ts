@@ -2,14 +2,18 @@
 // check scenarios: no real agent, model, project, account or quota reading appears here.
 import type {
   AgentView,
+  Axis,
+  AxisScore,
   Capabilities,
   CliState,
   InstallState,
+  ModelRanking,
   OperationState,
   Overview,
   Plan,
   PlanStep,
   PoolView,
+  RankedModel,
   ReservationView,
   RouteOption,
   RoutePreview,
@@ -460,7 +464,28 @@ export function capabilities(patch: Partial<Capabilities> = {}): Capabilities {
     routeDryRun: true,
     routeNeeds: true,
     skillOnlyInstall: true,
+    ranking: true,
     history: false,
     ...patch
   }
+}
+
+const measured = (score: number, band: string, label = 'measured'): AxisScore => ({ score, band, label, benchmarks: label === 'measured' ? 3 : 1 })
+const UNRANKED: AxisScore = { score: null, band: null, label: null, benchmarks: null }
+
+/** Five invented models: two strong, one middling, one light, one OrcaCompass has no scores for. */
+export function rankedModels(): RankedModel[] {
+  return [
+    { id: 'sample-model-9', class: 'frontier', costTier: 'xpremium', agents: ['sample-coder'], axes: { coding: measured(91.5, 'frontier'), agentic: measured(84, 'frontier'), reasoning: measured(93, 'frontier') } },
+    { id: 'sample-model-7', class: 'frontier', costTier: 'premium', agents: ['example-agent', 'sample-coder'], axes: { coding: measured(82, 'frontier'), agentic: measured(88.2, 'frontier', 'partial'), reasoning: measured(90, 'frontier') } },
+    { id: 'sample-model-4', class: 'advanced', costTier: 'standard', agents: ['example-agent'], axes: { coding: measured(74.3, 'advanced'), agentic: measured(66, 'daily', 'estimated'), reasoning: measured(81, 'advanced') } },
+    { id: 'sample-model-1', class: 'light', costTier: 'economy', agents: ['example-agent'], axes: { coding: measured(41, 'light'), agentic: measured(22.5, 'light'), reasoning: measured(55, 'light') } },
+    { id: 'sample-model-x', class: null, costTier: null, agents: ['sample-coder'], axes: { coding: UNRANKED, agentic: UNRANKED, reasoning: UNRANKED } }
+  ]
+}
+
+/** The same models in the order OrcaCompass would give for one axis: unranked last. */
+export function ranking(axis: Axis = 'coding', patch: Partial<ModelRanking> = {}): ModelRanking {
+  const models = rankedModels().sort((a, b) => (b.axes[axis].score ?? -1) - (a.axes[axis].score ?? -1))
+  return { axis, models, source: { label: 'Sample Benchmarks', license: 'CC BY 4.0', dataDate: NOW - 86_400_000 }, fetchedAt: NOW, ...patch }
 }
