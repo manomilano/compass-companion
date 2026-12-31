@@ -360,7 +360,18 @@ test('Models: the ranking is OrcaCompass’s order for the chosen axis, with a s
   const panel = await open({ tab: 'models' })
   assert.deepEqual(panel.inputs('models.read'), [{ axis: 'coding' }])
   assert.deepEqual(panel.rows(MODELS), ['sample-model-9', 'sample-model-7', 'sample-model-4', 'sample-model-1', 'sample-model-x'])
-  assert.deepEqual(panel.cells(MODELS, 'sample-model-9'), ['sample-model-9sample-coder', 'Frontier', '91.5', 'xpremium'])
+  assert.deepEqual(panel.cells(MODELS, 'sample-model-9'), ['sample-model-9sample-coder', 'Frontier', '91.5', ''])
+  // Cost is drawn as bars: the count is the level and the name is its label, so colour is not the only cue.
+  const costOf = (key: string): { label: unknown; lit: number } | string => {
+    const cell = walk(panel.tree()).find((node) => node.tag === 'tr' && node.props['data-row'] === key)!.children.at(-1) as VNode
+    const bars = walk(cell).find((node) => node.props.role === 'img')
+    return bars ? { label: bars.props['aria-label'], lit: walk(bars).filter((node) => node.props.class === 'on').length } : textOf(cell)
+  }
+  assert.deepEqual(costOf('sample-model-9'), { label: 'Extra premium cost, 4 of 4', lit: 4 })
+  assert.deepEqual(costOf('sample-model-7'), { label: 'Premium cost, 3 of 4', lit: 3 })
+  assert.deepEqual(costOf('sample-model-4'), { label: 'Standard cost, 2 of 4', lit: 2 })
+  assert.deepEqual(costOf('sample-model-1'), { label: 'Economy cost, 1 of 4', lit: 1 })
+  assert.equal(costOf('sample-model-x'), '—')
   // A model without scores is listed where OrcaCompass put it, and never as a zero.
   assert.deepEqual(panel.cells(MODELS, 'sample-model-x'), ['sample-model-xsample-coder', 'Unranked', '—', '—'])
   assert.ok(panel.sees(/5 models, strongest first on coding/))

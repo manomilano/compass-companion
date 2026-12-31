@@ -83,6 +83,22 @@ export function keyValues(items: { label: string; value: Kids; mono?: boolean }[
 }
 
 /** A titled section the person opens and closes. Closed sections are not drawn at all. */
+const COST_LEVELS = ['economy', 'standard', 'premium', 'xpremium']
+const COST_LABEL: Record<string, string> = { economy: 'Economy', standard: 'Standard', premium: 'Premium', xpremium: 'Extra premium' }
+
+/**
+ * OrcaCompass's cost tier as signal bars: one for the cheapest, four for the dearest. The count
+ * carries the level and the name is the label, so the colour is never the only cue. A tier name
+ * this panel does not know stays as text.
+ */
+export function costBars(tier: string | null): VNode | string {
+  if (tier === null) return '—'
+  const level = COST_LEVELS.indexOf(tier.toLowerCase()) + 1
+  if (!level) return tier
+  const label = `${COST_LABEL[tier.toLowerCase()]} cost, ${level} of ${COST_LEVELS.length}`
+  return h('span', { class: `cost cost-${level}`, role: 'img', 'aria-label': label, title: label }, COST_LEVELS.map((_, index) => h('i', { class: index < level ? 'on' : undefined })))
+}
+
 export function disclosure(app: App, id: string, title: string, body: () => Kids, byDefault = false): VNode {
   const open = app.isOpen(id, byDefault)
   return h(

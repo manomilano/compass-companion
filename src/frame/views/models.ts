@@ -4,7 +4,7 @@ import { AXES, type Axis, type AxisScore, type ModelRanking, type RankedModel } 
 import { PICKS, type App } from '../app.ts'
 import { score } from '../format.ts'
 import { h, type VNode } from '../vnode.ts'
-import { disclosure, failureNote, muted, relative, sectionLabel, skeleton, table, unread } from './parts.ts'
+import { costBars, disclosure, failureNote, muted, relative, sectionLabel, skeleton, table, unread } from './parts.ts'
 import { routePicks } from './picks.ts'
 
 const AXIS_LABEL: Record<Axis, string> = { coding: 'Coding', agentic: 'Agentic', reasoning: 'Reasoning' }
@@ -53,7 +53,7 @@ function modelCard(model: RankedModel, current: Axis): VNode {
   return h(
     'section',
     { class: 'card model-detail' },
-    h('h3', { class: 'card-title' }, model.id),
+    h('div', { class: 'between' }, h('h3', { class: 'card-title' }, model.id), model.costTier ? costBars(model.costTier) : null),
     muted(model.agents.length ? `Runs on ${model.agents.join(', ')}` : 'No agent on this computer lists it', ` · ${facts}`),
     AXES.map((axis) => axisLine(model, axis, current))
   )
@@ -80,7 +80,7 @@ function list(app: App, data: ModelRanking): (VNode | null)[] {
         { key: 'model', label: 'Model' },
         { key: 'band', label: 'Band', class: 'band' },
         { key: 'score', label: AXIS_LABEL[axis], class: 'num' },
-        { key: 'cost', label: 'Cost', class: 'wide' }
+        { key: 'cost', label: 'Cost', class: 'cost-col' }
       ],
       rows: shown.map((model) => {
         const value = model.axes[axis]
@@ -93,7 +93,7 @@ function list(app: App, data: ModelRanking): (VNode | null)[] {
             band: [band(value.band), note ? h('span', { class: 'model' }, note) : null],
             // No score is never a zero: a dash, and the row sits where OrcaCompass put it.
             score: value.score === null ? '—' : [h('span', { class: 'used' }, score(value.score)), bar(`${model.id} ${AXIS_LABEL[axis]} score`, value.score)],
-            cost: model.costTier ?? '—'
+            cost: costBars(model.costTier)
           }
         }
       }),
