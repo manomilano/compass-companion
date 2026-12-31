@@ -8,7 +8,7 @@
   "icon": "assets/icon.png",
   "cover": {
     "path": "assets/cover.png",
-    "alt": "Compass Companion: a compass with a gold needle beside a dotted route through the light, daily, advanced and frontier tiers."
+    "alt": "Compass Companion: the OrcaCompass mark beside a dotted route through the light, daily, advanced and frontier tiers."
   },
   "engines": {
     "orca": ">=1.4.248"

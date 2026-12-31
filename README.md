@@ -94,7 +94,7 @@ src/worker/          discovery, Skill inventory, the OrcaCompass adapter, operat
 src/shared/          view models and pure logic shared by both sides
 src/fixtures/        synthetic test data (never real profiles)
 scripts/             build, artwork and integration scripts
-art/                 sources of the listing icon and cover (HTML and SVG)
+art/                 sources of the listing icon and cover (HTML and SVG), with the OrcaCompass mark
 assets/              the rendered icon and cover the manifest points at
 docs/coverage.md     which OrcaCompass option maps to which control, command and test
 ```
@@ -104,9 +104,11 @@ docs/coverage.md     which OrcaCompass option maps to which control, command and
 The panel is drawn only with Orca's own components, so it follows the app's theme and cannot
 carry colours, fonts or images of its own. What it borrows from the OrcaCompass site is the
 structure: a route written as `agent · model · effort`, short uppercase labels over each group,
-and framed cards. The site's colours and typefaces appear in the listing icon and cover, which
-are original drawings. The typefaces used to render them (Bangers and JetBrains Mono, both under
-the SIL Open Font License) are development dependencies and are not shipped.
+and framed cards. The site's colours and typefaces appear in the listing icon and cover. The
+mark in both is the OrcaCompass project's own (`art/brand/mark.svg`, copied unchanged), used
+with that project's permission; it stays the project's and is not relicensed here. The typefaces
+used to render the two images (Bangers and JetBrains Mono, both under the SIL Open Font License)
+are development dependencies and are not shipped.
 
 ### Conventions
 

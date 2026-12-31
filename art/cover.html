@@ -20,7 +20,9 @@
     <g transform="translate(1010 812)"><circle r="15" fill="#06182b" stroke="#f0b429" stroke-width="6" /><text x="40" y="9" text-anchor="start">FRONTIER</text></g>
   </g>
 
-  <g id="compass" transform="translate(1230 448)"></g>
+  <!-- The OrcaCompass mark, unchanged, over a hard offset shadow. -->
+  <circle cx="1246" cy="464" r="248" fill="#000000" />
+  <image href="brand/mark.svg" x="946" y="164" width="568" height="568" />
 
   <g transform="translate(112 0)">
     <path d="M0 232 h64" stroke="#f0b429" stroke-width="7" stroke-linecap="round" stroke-dasharray="0 16" />
@@ -33,7 +35,3 @@
     <text x="361" y="671" text-anchor="middle" class="mono" font-size="29" fill="#0a0e13">install · agents · routing · settings</text>
   </g>
 </svg>
-<script type="module">
-  import { drawCompass } from './compass.js'
-  drawCompass(document.getElementById('compass'), 262, { letters: true })
-</script>
