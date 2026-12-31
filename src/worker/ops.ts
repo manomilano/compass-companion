@@ -81,7 +81,7 @@ export class Operations {
 
     let cliTargetVersion: string | null = state.cli.reportedVersion
     if (request.cli) {
-      if (!npm) return fail('invalid_input', 'npm was not found, so the CLI cannot be installed from here. Install Node.js 24, then press Recheck.')
+      if (!npm) return fail('invalid_input', 'npm was not found, so the CLI cannot be installed from here. Install Node.js 24, then press Refresh.')
       const installed = state.cli.reportedVersion
       const latest = state.update.latest
       let target: string
@@ -118,7 +118,7 @@ export class Operations {
     const skillTargets: { scope: Scope; agentId: string; warnings: string[] }[] = []
     for (const selection of request.copies) {
       const copy = state.skills.find((candidate) => candidate.key === selection.key)
-      if (!copy) return fail('stale_plan', 'A selected Skill copy is no longer there. Press Recheck and choose again.')
+      if (!copy) return fail('stale_plan', 'A selected Skill copy is no longer there. Press Refresh and choose again.')
       if (copy.agents === null) return fail('invalid_input', 'Load agent details first, so the operation names exactly the agents it changes.')
       const chosen = selection.agentIds.length ? selection.agentIds : copy.agents.map((agent) => agent.id)
       if (!chosen.length) return fail('invalid_input', 'The Skill installer lists no agent for this copy. Install the Skill for an agent instead.')

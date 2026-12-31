@@ -11,10 +11,13 @@
     "check": "orca plugin check .",
     "validate": "orca plugin validate .",
     "build": "node scripts/package.mjs",
+    "art": "node scripts/art.mjs",
     "integration": "node scripts/integration.mjs",
     "verify": "npm run typecheck && npm run test && npm run check && npm run build && orca plugin validate dist/compass-companion"
   },
   "devDependencies": {
+    "@fontsource/bangers": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
     "@types/node": "^24.0.0",
     "typescript": "^5.9.0"
   }

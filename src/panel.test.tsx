@@ -242,7 +242,7 @@ test('Routing: a table per tier, and a row only ever asks for a dry-run preview'
   assert.match(tree, /"tier":"Daily","agent":"example-agent","model":"sample-model-1","effort":"low"/)
   assert.match(tree, /"tier":"Advanced","agent":"Asks you"/)
   assert.match(tree, /"tier":"Frontier","agent":"No route"/)
-  assert.ok(sees(panel, /Nothing is launched or reserved/))
+  assert.ok(sees(panel, /nothing is launched or reserved/i))
 
   await panel.selectRows(routes, ['daily'])
   assert.deepEqual(inputs('route.preview'), [{ tier: 'daily' }])
@@ -274,14 +274,14 @@ test('Routing: the history says where each worker came from and what it was aske
   // A row with a route on record shows it without asking Orca again.
   await panel.selectRows(workers, ['dsp_sample0001'])
   assert.ok(sees(panel, /Routed by OrcaCompass/))
-  assert.match(JSON.stringify(panel.tree()), /example-agent · sample-model-1 · low effort/)
+  assert.match(JSON.stringify(panel.tree()), /example-agent · sample-model-1 · low/)
   assert.deepEqual(inputs('history.detail'), [])
 
   // A row without one asks Orca what it ran with, once, by its id only.
   await panel.selectRows(workers, ['dsp_sample0002'])
   assert.deepEqual(inputs('history.detail'), [{ dispatchId: 'dsp_sample0002' }])
   assert.ok(sees(panel, /No OrcaCompass route on record/))
-  assert.match(JSON.stringify(panel.tree()), /sample-model-2 · mid effort/)
+  assert.match(JSON.stringify(panel.tree()), /sample-model-2 · mid/)
   assert.match(JSON.stringify(panel.tree()), /Harden the sample library/)
   await panel.selectRows(workers, ['dsp_sample0001'])
   await panel.selectRows(workers, ['dsp_sample0002'])
@@ -320,6 +320,33 @@ test('Routing: a dry run that reports a reservation is flagged', async () => {
   })
   await panel.selectRows({ type: 'Table', label: 'Route per tier' }, ['light'])
   assert.ok(titled(panel, 'This dry run reported a reservation'))
+  await panel.unmount()
+})
+
+test('the one Refresh reads the open tab again, and waits while settings are unsaved', async () => {
+  const refresh = { type: 'IconButton', label: 'Refresh' }
+  const { panel, names } = await open({
+    tab: 'overview',
+    requests: { 'compass.overview': ok(overview()), 'settings.read': ok(settingsSnapshot()) }
+  })
+  const asked = (name: string) => names().filter((item) => item === name).length
+  // The masthead names the installed release on every tab.
+  assert.match(JSON.stringify(panel.tree()), /OrcaCompass/)
+  assert.equal(asked('compass.overview'), 1)
+  await panel.press(refresh)
+  assert.equal(asked('compass.overview'), 2)
+  assert.equal(asked('settings.read'), 0)
+
+  await panel.select({ type: 'Tabs' }, 'settings')
+  assert.equal(asked('settings.read'), 1)
+  await panel.press(refresh)
+  assert.equal(asked('settings.read'), 2)
+  // With an unsaved draft a reload would drop it, so Refresh does nothing until it is saved or discarded.
+  await panel.toggle({ type: 'Switch', label: 'sample-coder' })
+  await panel.press(refresh).catch(() => undefined)
+  assert.equal(asked('settings.read'), 2)
+  assert.ok(sees(panel, '1 unsaved change'))
+  assert.equal(names().filter((name) => MUTATING.includes(name)).length, 0)
   await panel.unmount()
 })
 

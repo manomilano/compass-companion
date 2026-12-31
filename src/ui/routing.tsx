@@ -1,9 +1,9 @@
 // P2 and P3: where each tier would go right now, as a table, with the dry run behind a row when
 // it is selected, and below it the workers Orca launched. Every routing request is a dry run and
 // the history is read-only; nothing here can launch a worker or hold quota.
-import { Badge, Box, Button, Callout, Collapsible, IconButton, KeyValue, read, RelativeTime, Row, Select, Separator, set, Skeleton, Stack, Table, Text } from 'orca'
+import { Badge, Box, Button, Callout, Collapsible, KeyValue, read, RelativeTime, Row, Select, Separator, set, Skeleton, Stack, Table, Text } from 'orca'
 import { DEMANDS, LEVELS, TIERS, type Demand, type Level, type Result, type RouteOption, type RoutePreview, type WorkerEntry } from '../shared/types.ts'
-import { FailureNote } from './common.tsx'
+import { FailureNote, RouteChip, SectionLabel } from './common.tsx'
 import { orUnknown, percent, workerOutcome, workerTone } from './format.ts'
 import { focusRoute, focusWorker, historyBusy, historyData, historyError, installState, loadRouting, needAgentic, needCoding, needDemand, needReasoning, overviewBusy, overviewData, overviewError, previewRoute, routeBusy, routeFocus, routes, workerDetails, workerFocus } from './state.ts'
 
@@ -44,6 +44,11 @@ function Detail({ label, result }: { label: string; result: Result<RoutePreview>
         <Badge tone={view.status === 'ok' ? 'success' : 'warning'}>{view.status === 'ok' ? 'Would route' : view.status === 'decide' ? 'Would ask you' : view.status === 'none' ? 'No route' : orUnknown(view.status)}</Badge>
         <Badge>Preview</Badge>
       </Row>
+      {pick ? (
+        <Row>
+          <RouteChip agent={pick.agent} model={pick.model} effort={pick.effort} />
+        </Row>
+      ) : null}
       {facts.length ? (
         <Text size="xs" muted>
           {facts.join(' · ')}
@@ -147,13 +152,23 @@ function WorkerCard({ entry }: { entry: WorkerEntry }) {
   const model = route?.model ?? (asked?.ok ? asked.value.model : null)
   const effort = route?.effort ?? (asked?.ok ? asked.value.effort : null)
   const waiting = !route?.model && entry.dispatchId !== null && asked === undefined
-  const ran = [route?.agent, model, effort ? `${effort} effort` : null].filter(Boolean).join(' · ')
   const at = happenedAt(entry)
   const where = [entry.from, entry.host ? `on ${entry.host}` : null].filter(Boolean).join(' ')
   return (
-    <Box border padding="sm" radius="md" gap="sm">
-      <Row gap="xs" align="center" wrap>
-        <Text weight="semibold">{entry.request ?? 'Unknown request'}</Text>
+    <Box border padding="sm" radius="sm" background="card" gap="sm">
+      <Text weight="semibold">{entry.request ?? 'Unknown request'}</Text>
+      <Row gap="xs" align="center" justify="between" wrap>
+        {waiting ? (
+          <Text size="xs" muted>
+            Asking Orca what it ran with…
+          </Text>
+        ) : model || route?.agent ? (
+          <RouteChip agent={route?.agent} model={model} effort={effort} />
+        ) : (
+          <Text size="xs" muted>
+            Model unknown
+          </Text>
+        )}
         <Badge tone={workerTone(entry)}>{workerOutcome(entry)}</Badge>
       </Row>
       {entry.requestDetail && entry.requestDetail !== entry.request ? (
@@ -167,7 +182,6 @@ function WorkerCard({ entry }: { entry: WorkerEntry }) {
           { label: 'From', value: where || 'Unknown' },
           ...(entry.location ? [{ label: 'Folder', value: entry.location }] : []),
           ...(entry.run ? [{ label: 'Run', value: entry.run }] : []),
-          { label: 'Ran with', value: waiting ? 'Asking Orca…' : ran || 'Unknown' },
           ...(route?.costTier ? [{ label: 'Cost tier', value: route.costTier }] : [])
         ]}
       />
@@ -195,12 +209,7 @@ function History() {
   const open = data?.entries.find((entry) => entry.key === focus)
   return (
     <Stack gap="sm">
-      <Stack gap="xs">
-        <Text weight="semibold">Worker history</Text>
-        <Text size="xs" muted>
-          What each worker was asked and where it came from, newest first.
-        </Text>
-      </Stack>
+      <SectionLabel>Orca workers</SectionLabel>
       {error ? <FailureNote error={error} /> : null}
       {data?.note ? (
         <Callout tone="warning">
@@ -277,15 +286,6 @@ export function RoutingTab() {
 
   return (
     <Stack gap="md">
-      <Stack gap="xs">
-        <Row justify="between" align="center" gap="xs">
-          <Text weight="semibold">Where each tier goes now</Text>
-          <IconButton icon="refresh" label="Refresh" size="sm" variant="ghost" disabled={loading || read(historyBusy)} onPress={loadRouting} />
-        </Row>
-        <Text size="xs" muted>
-          A preview with your saved settings. Nothing is launched or reserved.
-        </Text>
-      </Stack>
       <Table
         label="Route per tier"
         columns={[
@@ -304,7 +304,7 @@ export function RoutingTab() {
         <Detail label={focus} result={busy === focus ? undefined : results[focus]} />
       ) : (
         <Text size="xs" muted>
-          Select a tier to see why and what comes next.
+          Select a tier for its reasons and what comes next. Previews only: nothing is launched or reserved.
         </Text>
       )}
       <Collapsible title="Custom needs">

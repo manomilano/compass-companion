@@ -1,6 +1,6 @@
 // P1: agents and their usage, from `status --json`. A table first; one agent's usage windows
 // open when its row is selected. Numbers are OrcaCompass's own and unknown never reads as zero.
-import { Button, Callout, Collapsible, IconButton, KeyValue, Progress, read, RelativeTime, Row, set, Skeleton, Stack, Table, Text } from 'orca'
+import { Button, Callout, Collapsible, KeyValue, Progress, read, RelativeTime, Row, set, Skeleton, Stack, Table, Text } from 'orca'
 import type { AgentView, Overview, PoolView } from '../shared/types.ts'
 import { FailureNote } from './common.tsx'
 import { orUnknown, percent, poolLabel, shortReason, yesNo } from './format.ts'
@@ -124,16 +124,13 @@ export function OverviewTab() {
   return (
     <Stack gap="md">
       <Stack gap="xs">
-        <Row justify="between" align="center" gap="xs">
-          <Text weight="semibold">
-            {`${routing.length} of ${data.agents.length} agents routing`}
+        <Row gap="xs" wrap>
+          <Text size="xs" muted>{`${routing.length} of ${data.agents.length} agents routing`}</Text>
+          <Text size="xs" muted>
+            {busy ? '· refreshing…' : '· read '}
+            {busy ? null : <RelativeTime at={data.fetchedAt} muted />}
           </Text>
-          <IconButton icon="refresh" label="Refresh" size="sm" variant="ghost" disabled={busy} onPress={loadOverview} />
         </Row>
-        <Text size="xs" muted>
-          {busy ? 'Refreshing… ' : 'Read '}
-          {busy ? null : <RelativeTime at={data.fetchedAt} muted />}
-        </Text>
       </Stack>
       {error ? <FailureNote error={error} /> : null}
       {data.warnings.map((warning) => (

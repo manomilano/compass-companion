@@ -1,4 +1,4 @@
-// Assembles what is installed right now. Called on open, on Recheck and after every operation:
+// Assembles what is installed right now. Called on open, on Refresh and after every operation:
 // the panel never shows a state that was not just read from disk.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'

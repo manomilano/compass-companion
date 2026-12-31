@@ -1,9 +1,9 @@
-// P0: what is installed, and confirmed install, update and repair. One status line, one table,
-// one primary action; paths and versions of the tools sit under Details.
-import { Badge, Box, Button, Callout, Checkbox, Code, Collapsible, IconButton, KeyValue, read, RelativeTime, Row, Select, set, Skeleton, Spinner, Stack, Table, Text, update } from 'orca'
+// P0: what is installed, and confirmed install, update and repair. One table and one primary
+// action; the status word is in the masthead, paths and tool versions sit under Details.
+import { Badge, Box, Button, Callout, Checkbox, Code, Collapsible, KeyValue, read, RelativeTime, Row, Select, set, Skeleton, Spinner, Stack, Table, Text, update } from 'orca'
 import type { InstallState, OperationState, Plan, SkillCopy } from '../shared/types.ts'
 import { FailureNote } from './common.tsx'
-import { orUnknown, OUTCOME_LABEL, OUTCOME_TONE, STATUS_LABEL, type Tone } from './format.ts'
+import { orUnknown, OUTCOME_LABEL, OUTCOME_TONE, STATUS_LABEL } from './format.ts'
 import {
   cancelOperation,
   checkForUpdates,
@@ -33,18 +33,6 @@ const COLUMNS = [
   { key: 'state', label: 'State', minWidth: 'sm' }
 ] as const
 
-/** The one-line answer to "is my installation fine?". */
-function headline(state: InstallState): { tone: Tone; label: string } {
-  const { cli, skills } = state
-  if (cli.status === 'missing') return { tone: 'neutral', label: 'Not installed' }
-  if (cli.status === 'conflict' || cli.status === 'unreadable') return { tone: 'danger', label: STATUS_LABEL[cli.status] }
-  const outdated = outdatedKeys(state).length
-  if (outdated) return { tone: 'warning', label: outdated === 1 ? '1 update' : `${outdated} updates` }
-  if (skills.some((copy) => copy.status !== 'current')) return { tone: 'warning', label: 'Check Skills' }
-  if (skills.length === 0) return { tone: 'warning', label: 'No Skill' }
-  return state.update.latest === null ? { tone: 'neutral', label: 'Installed' } : { tone: 'success', label: 'Up to date' }
-}
-
 function versionState(version: string | null, label: string): string {
   return version === null ? label : `${version} · ${label}`
 }
@@ -65,7 +53,7 @@ function copyRow(copy: SkillCopy) {
 
 function PlanCard({ value }: { value: Plan }) {
   return (
-    <Box border padding="sm" radius="md" gap="sm">
+    <Box border padding="sm" radius="sm" background="card" gap="sm">
       <Text weight="semibold">{value.steps.length === 1 ? 'Confirm this step' : `Confirm these ${value.steps.length} steps`}</Text>
       {value.steps.map((step) => (
         <Stack gap="xs" key={step.id}>
@@ -100,7 +88,7 @@ function OperationCard({ value }: { value: OperationState }) {
   const running = value.status === 'running'
   const unfinished = value.results.filter((result) => result.outcome !== 'verified')
   return (
-    <Box border padding="sm" radius="md" gap="sm">
+    <Box border padding="sm" radius="sm" background="card" gap="sm">
       {running ? <Spinner label="Running…" /> : <Text weight="semibold">{value.status === 'cancelled' ? 'Cancelled' : unfinished.length ? 'Finished with problems' : 'Done'}</Text>}
       {value.steps.map((step) => {
         const result = value.results.find((item) => item.stepId === step.id)
@@ -263,7 +251,6 @@ export function InstallTab() {
 
   const { cli, update: release } = state
   const cliMissing = cli.status === 'missing'
-  const status = headline(state)
   const version = cli.reportedVersion ?? cli.installedVersion
   const rows = cliMissing
     ? []
@@ -288,13 +275,6 @@ export function InstallTab() {
   return (
     <Stack gap="md">
       <Stack gap="xs">
-        <Row justify="between" align="center" gap="xs">
-          <Row gap="xs" align="center">
-            <Text weight="semibold">{cliMissing ? 'OrcaCompass' : `OrcaCompass ${version ?? ''}`.trim()}</Text>
-            <Badge tone={status.tone}>{status.label}</Badge>
-          </Row>
-          <IconButton icon="refresh" label="Recheck" tooltip="Read again what is installed" size="sm" variant="ghost" disabled={locked} onPress={() => loadInstall(false)} />
-        </Row>
         <Text size="xs" muted>
           {cliMissing
             ? 'The CLI is installed once and shared by every project.'
@@ -324,7 +304,7 @@ export function InstallTab() {
               <Text key={item.name}>{item.note ?? `${item.name} was not found.`}</Text>
             ))}
             <Text size="xs" muted>
-              Install Node.js 24, then press Recheck.
+              Install Node.js 24, then press Refresh.
             </Text>
           </Stack>
         </Callout>

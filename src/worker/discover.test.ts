@@ -218,7 +218,7 @@ test('locations are redacted before they leave the worker', async () => {
 test('missing Node.js and npm are reported, and nothing is run to find out', async () => {
   const sys = fakeSystem({ path: [tempDir('empty')] })
   const [node, npm] = await checkPrerequisites(sys)
-  assert.deepEqual(node, { name: 'node', found: false, version: null, ok: false, note: 'Node.js was not found. Install Node.js 24, then press Recheck.' })
+  assert.deepEqual(node, { name: 'node', found: false, version: null, ok: false, note: 'Node.js was not found. Install Node.js 24, then press Refresh.' })
   assert.equal(npm?.name, 'npm')
   assert.equal(npm?.found, false)
   assert.equal(npm?.ok, false)

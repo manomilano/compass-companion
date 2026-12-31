@@ -3,6 +3,7 @@
 import { host, on, read, set, Stack, Tab, Tabs, type PanelContext } from 'orca'
 import './protocol.ts'
 import { InstallTab } from './ui/install.tsx'
+import { Masthead } from './ui/masthead.tsx'
 import { OverviewTab } from './ui/overview.tsx'
 import { RoutingTab } from './ui/routing.tsx'
 import { SettingsTab } from './ui/settings.tsx'
@@ -47,6 +48,7 @@ export function setup(ctx: PanelContext): void {
 export default function Panel() {
   return (
     <Stack gap="md">
+      <Masthead tab={currentTab()} />
       <Tabs label="Compass Companion sections" value={currentTab()} onChange={(value) => openTab(value as TabId)}>
         <Tab value="install" label="Install">
           <InstallTab />

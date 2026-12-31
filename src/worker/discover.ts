@@ -126,7 +126,7 @@ export async function checkPrerequisites(sys: System): Promise<Prerequisite[]> {
   const [nodeVersion, npmVersion] = await Promise.all([node ? versionOf(node, [], sys) : null, npm ? versionOf(npm, [], sys) : null])
   const nodeOk = nodeVersion !== null && (compareVersions(nodeVersion, '20.0.0') ?? -1) >= 0
   let nodeNote: string | null = null
-  if (!node) nodeNote = 'Node.js was not found. Install Node.js 24, then press Recheck.'
+  if (!node) nodeNote = 'Node.js was not found. Install Node.js 24, then press Refresh.'
   else if (nodeVersion === null) nodeNote = 'Node.js was found but did not report a version.'
   else if (!nodeOk) nodeNote = 'OrcaCompass needs Node.js 20 or newer; Node.js 24 is recommended.'
   else if ((compareVersions(nodeVersion, '22.15.0') ?? 0) < 0) nodeNote = 'Works, but reading Orca’s agent switches and model catalog needs Node.js 22.15 or newer.'

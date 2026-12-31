@@ -1,10 +1,10 @@
 // P1: configuration. A draft over the saved settings; the changes show as a diff as soon as
 // there are any, with Save and Discard. Every write goes through OrcaCompass's own commands,
 // which keep the keys this panel does not know.
-import { Box, Button, Callout, Checkbox, Code, Collapsible, IconButton, Input, read, Row, Select, set, Skeleton, Slider, Spinner, Stack, Switch, Text, type OrcaNode } from 'orca'
+import { Box, Button, Callout, Checkbox, Code, Collapsible, Input, read, Row, Select, set, Skeleton, Slider, Spinner, Stack, Switch, Text, type OrcaNode } from 'orca'
 import { describeChanges, type SettingsDraft } from '../shared/settings.ts'
 import { TIERS, type SettingsSnapshot, type Tier } from '../shared/types.ts'
-import { FailureNote } from './common.tsx'
+import { FailureNote, SectionLabel } from './common.tsx'
 import { shortReason } from './format.ts'
 import {
   billingAccepted,
@@ -32,7 +32,7 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
   return (
     <Stack gap="sm">
       <Stack gap="xs">
-        <Text weight="semibold">{title}</Text>
+        <SectionLabel>{title}</SectionLabel>
         {hint ? (
           <Text size="xs" muted>
             {hint}
@@ -141,7 +141,7 @@ function Pending({ base, values, busy }: { base: SettingsSnapshot; values: Setti
   const cannotSave = base.unsupported.includes('Saving from this panel')
   const canSave = busy === null && !cannotSave && (!needsBilling || read(billingAccepted))
   return (
-    <Box border padding="sm" radius="md" gap="sm">
+    <Box border padding="sm" radius="sm" background="card" gap="sm">
       <Text weight="semibold">{changes.length === 1 ? '1 unsaved change' : `${changes.length} unsaved changes`}</Text>
       {changes.map((change, index) => (
         <Stack gap="none" key={index}>
@@ -285,11 +285,10 @@ export function SettingsTab() {
             </Stack>
           </Callout>
         ) : (
-          <Row gap="xs" align="center" justify="between">
+          <Row>
             <Button size="sm" variant="ghost" tone="danger" disabled={busy !== null} onPress={() => set(confirmReset, true)}>
               Reset to defaults…
             </Button>
-            <IconButton icon="refresh" label="Reload settings" tooltip={dirty ? 'Save or discard your changes first' : 'Read the settings again'} size="sm" variant="ghost" disabled={busy !== null || dirty} onPress={loadSettings} />
           </Row>
         )}
         <Text size="xs" muted>

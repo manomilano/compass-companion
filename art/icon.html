@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Compass Companion icon</title>
+<link rel="stylesheet" href="shared.css" />
+<svg viewBox="0 0 512 512" width="512" height="512" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <pattern id="halftone" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="7" cy="7" r="2" fill="#8cc9ee" fill-opacity="0.08" /></pattern>
+    <radialGradient id="glow" cx="50%" cy="50%" r="60%"><stop offset="0" stop-color="#1a6aa6" stop-opacity="0.55" /><stop offset="1" stop-color="#1a6aa6" stop-opacity="0" /></radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="#06182b" />
+  <rect width="512" height="512" fill="url(#glow)" />
+  <rect width="512" height="512" fill="url(#halftone)" />
+  <g id="compass" transform="translate(256 256)"></g>
+</svg>
+<script type="module">
+  import { drawCompass } from './compass.js'
+  drawCompass(document.getElementById('compass'), 208)
+</script>
