@@ -1,4 +1,5 @@
-// P3: the workers Orca launched, what each was asked and which project it worked in. Read-only:
+// P3: the workers Orca launched, running and ended, what each was asked and which project it
+// worked in. The tab is called Workers because a worker still in progress is not history. Read-only:
 // nothing here can start, stop or change a worker.
 import type { WorkerEntry } from '../../shared/types.ts'
 import type { App } from '../app.ts'

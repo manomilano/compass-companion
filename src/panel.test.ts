@@ -33,7 +33,7 @@ import {
   WORKSPACE_A,
   WORKSPACE_B
 } from './fixtures/views.ts'
-import { STATUS_INTERVAL } from './frame/app.ts'
+import { STATUS_INTERVAL, WORKERS_INTERVAL } from './frame/app.ts'
 import { patch } from './frame/dom.ts'
 import { workerStatus } from './frame/format.ts'
 import { namesProject, statusCounts } from './frame/views/history.ts'
@@ -336,7 +336,7 @@ test('Models: a simulated answer names at most three routes, and none that canno
   assert.deepEqual(podium(routePreview('none')), [])
 })
 
-test('History: each worker says which project it came from and what it was asked', async () => {
+test('Workers: each worker says which project it came from and what it was asked', async () => {
   const panel = await open({ tab: 'history', requests: { 'compass.overview': ok(overview()), 'history.read': history(), 'history.detail': ok(workerDetail()) } })
   assert.deepEqual(panel.rows(WORKERS), ['dsp_sample0001', 'dsp_sample0002', 'dsp_sample0003'])
   assert.ok(panel.cells(WORKERS, 'dsp_sample0001')[0]!.startsWith('Add a sample export button'))
@@ -396,7 +396,7 @@ test('History: each worker says which project it came from and what it was asked
   assert.equal(panel.names().filter((name) => MUTATING.includes(name)).length, 0)
 })
 
-test('History: the task text stands in from the list until Orca answers, and a missing or cut text is said', async () => {
+test('Workers: the task text stands in from the list until Orca answers, and a missing or cut text is said', async () => {
   const late = deferred<ReturnType<typeof workerDetail>>()
   const cut = workerDetail({ task: 'Synthetic task text that goes on.', taskCut: true, orchestrator: null })
   const panel = await open({
@@ -433,7 +433,7 @@ test('History: the task text stands in from the list until Orca answers, and a m
   assert.deepEqual(terms(), ['Model', 'Effort', 'Project'])
 })
 
-test('History: the project is named only when its folder does not already say it', async () => {
+test('Workers: the project is named only when its folder does not already say it', async () => {
   assert.equal(namesProject({ from: 'sample-project', location: '~/sample-code/sample-project' }), false)
   assert.equal(namesProject({ from: 'Sample-Project', location: 'C:\\synthetic\\sample-project\\' }), false)
   assert.equal(namesProject({ from: 'sample-project', location: '~/sample-worktrees/export-button' }), true)
@@ -450,7 +450,7 @@ test('History: the project is named only when its folder does not already say it
   assert.ok(!/Unknown/.test(textOf(card)))
 })
 
-test('History: without Orca’s list the routes are shown alone, with the reason', async () => {
+test('Workers: without Orca’s list the routes are shown alone, with the reason', async () => {
   const lone = workerEntry({ key: 'route:reservation-1', request: null, requestDetail: null, from: null, location: null, outcome: null, taskCreatedAt: null })
   const panel = await open({
     tab: 'history',
@@ -461,7 +461,7 @@ test('History: without Orca’s list the routes are shown alone, with the reason
   assert.equal(resultOf(panel.tree(), 'route:reservation-1').word, 'In progress')
 })
 
-test('History: the sixteen reported states read as five results', () => {
+test('Workers: the sixteen reported states read as five results', () => {
   const orca = (outcome: string | null) => workerStatus({ outcome, route: null })
   const route = (state: string | null) => workerStatus({ outcome: null, route: { ...workerEntry().route!, state } })
   // Orca's worker states, as its own list names them.
@@ -498,7 +498,7 @@ test('History: the sixteen reported states read as five results', () => {
   assert.equal(workerStatus({ outcome: 'brand_new_state', route: { ...workerEntry().route!, state: 'running' } }).label, 'Unknown')
 })
 
-test('History: the list can be narrowed to one result', async () => {
+test('Workers: the list can be narrowed to one result', async () => {
   const panel = await open({ tab: 'history', requests: { 'compass.overview': ok(overview()), 'history.read': history(), 'history.detail': ok(workerDetail()) } })
   // Work in flight comes first, then what went wrong, then what finished.
   const five = ['released', 'stopped', 'succeeded', 'failed', 'starting', 'ready', 'abandoned', 'start_unknown'].map((outcome, index) => workerEntry({ key: `k${index}`, outcome, route: null }))
@@ -526,7 +526,7 @@ test('History: the list can be narrowed to one result', async () => {
   assert.equal(panel.names().filter((name) => MUTATING.includes(name)).length, 0)
 })
 
-test('History: one kind of result needs no filter, and a filter nothing matches shows everything', async () => {
+test('Workers: one kind of result needs no filter, and a filter nothing matches shows everything', async () => {
   const done = history().entries.map((entry) => ({ ...entry, outcome: 'succeeded', route: null }))
   const panel = await open({ tab: 'history', requests: { 'compass.overview': ok(overview()), 'history.read': history({ entries: done }) } })
   assert.equal(panel.button(/^All, /), null)
@@ -538,7 +538,7 @@ test('History: one kind of result needs no filter, and a filter nothing matches 
   assert.deepEqual(mixed.rows(WORKERS), ['dsp_sample0001', 'dsp_sample0002', 'dsp_sample0003'])
 })
 
-test('History: an empty history says so', async () => {
+test('Workers: an empty history says so', async () => {
   const panel = await open({ tab: 'history', requests: { 'compass.overview': ok(overview()), 'history.read': history({ entries: [], more: false }) } })
   assert.deepEqual(panel.rows(WORKERS), [])
   assert.ok(panel.sees('Orca has not launched a worker yet.'))
@@ -823,15 +823,15 @@ test('tabs load their data once, and remember which one is selected', async () =
   const asked = (name: string) => panel.names().filter((item) => item === name).length
   const selected = () => walk(panel.tree()).filter((node) => node.props.role === 'tab' && node.props['aria-selected'] === 'true').map((node) => textOf(node))
   assert.deepEqual(selected(), ['Agents'])
-  assert.deepEqual(walk(panel.tree()).filter((node) => node.props.role === 'tab').map((node) => textOf(node)), ['Agents', 'Models', 'History', 'Setup'])
+  assert.deepEqual(walk(panel.tree()).filter((node) => node.props.role === 'tab').map((node) => textOf(node)), ['Agents', 'Models', 'Workers', 'Setup'])
   await panel.press('Agents')
-  await panel.press('History')
+  await panel.press('Workers')
   await panel.press('Models')
-  await panel.press('History')
+  await panel.press('Workers')
   await panel.press('Models')
   await panel.press('Agents')
   assert.deepEqual(selected(), ['Agents'])
-  assert.equal(asked('compass.overview'), 1, 'Agents and History share one status read')
+  assert.equal(asked('compass.overview'), 1, 'Agents and Workers share one status read')
   assert.equal(asked('history.read'), 1)
   assert.deepEqual(panel.inputs('models.read'), [{ axis: 'coding' }])
 })
@@ -967,7 +967,7 @@ test('Settings: an unsaved edit stays in view on every tab until it is saved or 
   assert.ok(panel.sees(/used → not used/))
 
   // Leaving Setup does not hide it, and it can be saved or dropped from anywhere.
-  for (const tab of ['Agents', 'Models', 'History']) {
+  for (const tab of ['Agents', 'Models', 'Workers']) {
     await panel.press(tab)
     assert.match(textOf(bar()!), /1 change not applied yet/, tab)
     assert.ok(panel.button('Save') && panel.button('Discard'), tab)
@@ -1226,8 +1226,6 @@ test('automatic status reads wait five minutes, require a visible status tab and
   panel.app.tick(due, false)
   await panel.press('Setup')
   panel.app.tick(due, true)
-  await panel.press('History')
-  panel.app.tick(due, true)
   // Nothing on the Models tab moves with usage: the simulator asks only when it is told to.
   await panel.press('Models')
   panel.app.tick(due, true)
@@ -1240,7 +1238,8 @@ test('automatic status reads wait five minutes, require a visible status tab and
   assert.equal(reads, 2)
   late.resolve(overview())
   await panel.settle()
-  assert.equal(panel.inputs('history.read').length, 1)
+  // The worker list belongs to its own tab, which was never opened here.
+  assert.equal(panel.inputs('history.read').length, 0)
   await panel.press('Agents')
   panel.app.tick(due + 2 * STATUS_INTERVAL, true)
   await panel.settle()
@@ -1255,8 +1254,57 @@ test('automatic refresh also waits for a worker detail request', async () => {
   panel.app.focusWorker('dsp_sample0002')
   panel.app.tick(panel.app.state.now + STATUS_INTERVAL, true)
   assert.equal(panel.inputs('compass.overview').length, 1)
+  assert.equal(panel.inputs('history.read').length, 1)
   late.resolve(workerDetail())
   await panel.settle()
+})
+
+test('Workers: the list reads itself again while a worker is in progress, and patiently once all have ended', async () => {
+  let at = 0
+  let reads = 0
+  // The third read finds the running worker ended: only Done and Failed are left.
+  const answer = () => {
+    const data = ++reads < 3 ? history() : history({ entries: history().entries.slice(1) })
+    return at ? { ...data, fetchedAt: at } : data
+  }
+  const panel = await open({ tab: 'history', requests: { 'compass.overview': ok(overview()), 'history.read': answer, 'history.detail': ok(workerDetail()) } })
+  const start = panel.app.state.now
+  const tick = async (now: number, visible = true) => {
+    at = now
+    panel.app.tick(now, visible)
+    await panel.settle()
+  }
+  assert.equal(resultOf(panel.tree(), 'dsp_sample0001').word, 'In progress')
+  assert.ok(WORKERS_INTERVAL <= 30_000, 'a 30-second clock tick finds the list due')
+
+  // Not before it is due, and never for a panel that is not in view.
+  await tick(start + WORKERS_INTERVAL - 1)
+  await tick(start + 30_000, false)
+  assert.equal(reads, 1)
+  // An open card stays open across the read, and its detail is not asked again.
+  await panel.selectRows(WORKERS, ['dsp_sample0002'])
+  await tick(start + 30_000)
+  assert.equal(reads, 2)
+  assert.ok(panel.sees('The worker reported that it finished the task.'))
+  assert.equal(panel.inputs('history.detail').length, 1)
+  // The status is not read with it until its own five minutes are up.
+  assert.equal(panel.inputs('compass.overview').length, 1)
+
+  await tick(start + 60_000)
+  assert.equal(reads, 3)
+  assert.deepEqual(panel.rows(WORKERS), ['dsp_sample0002', 'dsp_sample0003'])
+  // With nothing in progress the list waits as long as the status does, and then both are read.
+  await tick(start + 60_000 + WORKERS_INTERVAL + 30_000)
+  assert.equal(reads, 3)
+  await tick(start + 60_000 + STATUS_INTERVAL)
+  assert.equal(reads, 4)
+  assert.equal(panel.inputs('compass.overview').length, 2)
+
+  // Another tab reads no workers.
+  await panel.press('Setup')
+  await tick(start + 60_000 + 3 * STATUS_INTERVAL)
+  assert.equal(reads, 4)
+  assert.ok(!panel.names().some((name) => MUTATING.includes(name)))
 })
 
 test('a late change to disabled checks asks again and only sends consent on Check once', async () => {

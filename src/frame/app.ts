@@ -28,6 +28,11 @@ import type {
 import { workerStatus } from './format.ts'
 
 export const STATUS_INTERVAL = 5 * 60_000
+/**
+ * How old the worker list may get while a worker is still in progress. The page's clock ticks
+ * every 30 seconds, so a list this old is read again at the next tick: about twice a minute.
+ */
+export const WORKERS_INTERVAL = 20_000
 /** What the Models table is ordered by. `score` strongest first is OrcaCompass's own order. */
 export type ModelSort = { by: 'score' | 'cost'; direction: 'ascending' | 'descending' }
 export const TAB_IDS = ['overview', 'models', 'history', 'setup'] as const
@@ -289,16 +294,26 @@ export class App {
     void this.loadCapabilities()
   }
 
-  /** Only refresh a visible status view, never on top of another worker request. */
+  /** Only refresh a visible view of things that move, never on top of another worker request. */
   tick(now: number, visible: boolean): void {
     if (!visible) return
     this.set({ now })
-    const { tab, installState, operation } = this.state
-    // Usage moves; the model ranking and the worker list are read when asked for.
-    if (tab !== 'overview') return
+    const { tab, installState, operation, history } = this.state
+    // Usage and workers move; the model ranking and the settings are read when asked for.
+    if (tab !== 'overview' && tab !== 'history') return
     if (!installState || installState.cli.status === 'missing' || operation?.status === 'running') return
-    if (this.requests || this.overviewFlight || now - this.lastRead < STATUS_INTERVAL) return
-    void this.loadOverview()
+    if (this.requests || this.overviewFlight) return
+    const statusDue = now - this.lastRead >= STATUS_INTERVAL
+    if (tab === 'overview') {
+      if (statusDue) void this.loadOverview()
+      return
+    }
+    // The worker list follows a worker in progress closely, and is otherwise as patient as the status.
+    if (!history) return
+    const live = history.entries.some((entry) => workerStatus(entry).mark === 'live')
+    if (now - history.fetchedAt < (live ? WORKERS_INTERVAL : STATUS_INTERVAL)) return
+    // The routes come from the status, which is read again only when it is due itself.
+    void (statusDue ? this.loadWorkers() : this.loadHistory())
   }
 
   /** Opening a tab loads its data once. */
@@ -637,7 +652,7 @@ export class App {
     if (!this.state.rankings[axis]) void this.loadRanking(axis)
   }
 
-  /** The History tab: the status first, because the history joins the routes it reports. */
+  /** The Workers tab: the status first, because the list joins the routes it reports. */
   async loadWorkers(): Promise<void> {
     await this.loadOverview()
     await this.loadHistory()

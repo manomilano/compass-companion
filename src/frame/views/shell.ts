@@ -9,7 +9,7 @@ import { actions, badge, button, callout } from './parts.ts'
 import { pendingBar } from './settings.ts'
 import { setupTab } from './setup.ts'
 
-const TAB_LABEL: Record<TabId, string> = { overview: 'Agents', models: 'Models', history: 'History', setup: 'Setup' }
+const TAB_LABEL: Record<TabId, string> = { overview: 'Agents', models: 'Models', history: 'Workers', setup: 'Setup' }
 
 /** Summarize the installation without relying on color. */
 export function headline(state: InstallState): { tone: Tone; label: string; opens?: TabId } {

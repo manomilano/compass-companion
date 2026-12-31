@@ -24,11 +24,11 @@ shows a command to run yourself, *none* = not in the panel and left untouched.
 | Save settings | confirmed action (Setup) | `orcacompass setup --apply --stdin --json`, `update-mode <notify\|off> --json`, `no-quota <on\|off> --json` | `setup --apply` | `src/worker/compass.test.ts`, `src/panel.test.ts`, `scripts/integration.mjs` |
 | Models this computer can route to, ranked per axis | read (Models, with a search) | `orcacompass ranking --axis <coding\|agentic\|reasoning> --json` | `ranking [--axis` | `src/worker/model.test.ts`, `src/worker/compass.test.ts`, `src/panel.test.ts` |
 | Simulate a route request: the rating an orchestrator sends, and the answer | action (Models › Simulate a route request) | `orcacompass route --need coding=…,agentic=…,reasoning=… [--demand <d>] --dry-run --json` | `route --need`, `--dry-run` | `src/worker/compass.test.ts`, `src/panel.test.ts` |
-| Routes held now and ended in the last hour | read (History, joined by worker id) | from `status --json` | `status --json` | `src/worker/model.test.ts`, `src/worker/orca.test.ts` |
-| Worker history: the request and where it came from | read (History) | `orca orchestration worker-list --limit 40 --full --json`, `task-list --run <id> --full --json` | Orca's command line | `src/worker/orca.test.ts`, `src/worker.test.ts`, `src/panel.test.ts` |
-| How each worker stands, in words, with a filter by result | read (History) | the worker state in `worker-list`, else the route state in `status --json` | Orca's command line | `src/panel.test.ts` |
-| Project in From | read (History) | host `workspace.list` and `project.list` when available | `workspace:read` | `src/worker/workspace.test.ts`, `src/worker/orca.test.ts`, `src/panel.test.ts` |
-| What a worker ran with, its whole task and the session that started it | action (History, select a row) | `orca orchestration worker-show --dispatch <id> --json`, `task-list --run <id> --full --json`, `dispatch-show --task <id> --full --json` | Orca's command line | `src/worker/orca.test.ts`, `src/panel.test.ts` |
+| Routes held now and ended in the last hour | read (Workers, joined by worker id) | from `status --json` | `status --json` | `src/worker/model.test.ts`, `src/worker/orca.test.ts` |
+| Worker history: the request and where it came from | read (Workers) | `orca orchestration worker-list --limit 40 --full --json`, `task-list --run <id> --full --json` | Orca's command line | `src/worker/orca.test.ts`, `src/worker.test.ts`, `src/panel.test.ts` |
+| How each worker stands, in words, with a filter by result | read (Workers) | the worker state in `worker-list`, else the route state in `status --json` | Orca's command line | `src/panel.test.ts` |
+| Project in From | read (Workers) | host `workspace.list` and `project.list` when available | `workspace:read` | `src/worker/workspace.test.ts`, `src/worker/orca.test.ts`, `src/panel.test.ts` |
+| What a worker ran with, its whole task and the session that started it | action (Workers, select a row) | `orca orchestration worker-show --dispatch <id> --json`, `task-list --run <id> --full --json`, `dispatch-show --task <id> --full --json` | Orca's command line | `src/worker/orca.test.ts`, `src/panel.test.ts` |
 | The tier asked for, reasons and statistics of past routes | none: not recorded by any release | — | upstream change | `src/panel.test.ts` (says "No OrcaCompass route on record") |
 | A live route (launching a worker) | none, by design | — | — | `src/worker/compass.test.ts` (never built) |
 | Unattended CLI updates | copy | `orcacompass auto-update enable` (shown, never run) | — | `src/panel.test.ts` |
@@ -44,8 +44,10 @@ in the CLI child. The release check is separate and asks first if checks are dis
 
 Every 30 seconds the panel checks whether five minutes have elapsed since the last status
 read. Only a visible Agents tab can refresh
-automatically, and any pending request defers the read. The model ranking and History are
-read when opened or on Refresh. History uses the registered
+automatically, and any pending request defers the read. A visible Workers tab reads its list
+again at the next check once it is 20 seconds old while a worker is in progress, and five
+minutes old otherwise; the status is read with it only when its own five minutes have
+elapsed. The model ranking is read when opened or on Refresh. Workers uses the registered
 workspace project or matches its project ID or the repository ID in Orca's worktree ID
 against the project list. Older hosts without `project.list` can still report a workspace's
 project. No folder name is used to fill in a missing project.
