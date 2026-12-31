@@ -35,7 +35,8 @@ import {
 } from './fixtures/views.ts'
 import { STATUS_INTERVAL, WORKERS_INTERVAL } from './frame/app.ts'
 import { patch } from './frame/dom.ts'
-import { workerStatus } from './frame/format.ts'
+import { poolGroup, windowLabel, workerStatus } from './frame/format.ts'
+import { usageGroups } from './frame/views/agents.ts'
 import { namesProject, statusCounts } from './frame/views/history.ts'
 import { fixRequest, installVerdict } from './frame/views/install.ts'
 import { podium } from './frame/views/simulate.ts'
@@ -278,6 +279,58 @@ test('Agents: unknown usage is never shown as zero', async () => {
   await panel.selectRows(AGENTS, ['sample-reviewer'])
   assert.ok(panel.sees('Unknown'), 'the opened window says Unknown')
   assert.equal(panel.names().filter((name) => MUTATING.includes(name)).length, 0)
+})
+
+test('Agents: separate limits for separate models each show their own figure', async () => {
+  // A window's name says which models it counts; a plain window counts them all.
+  assert.equal(poolGroup('bucket:Sample and Other models 5h'), 'Sample/Other')
+  assert.equal(poolGroup('bucket:Example Models'), 'Example')
+  assert.equal(poolGroup('exampleWeekly'), 'Example')
+  for (const name of ['weekly', 'session', 'daily', 'quota', 'real-zero']) assert.equal(poolGroup(name), null, name)
+  assert.equal(windowLabel({ name: 'bucket:Sample and Other models 5h', windowMinutes: 300 }), 'Sample/Other · 5h')
+  assert.equal(windowLabel({ name: 'bucket:Example Models', windowMinutes: 10_080 }), 'Example · Weekly')
+  assert.equal(windowLabel({ name: 'bucket:Example Models 5h', windowMinutes: null }), 'Example · 5h')
+  assert.equal(windowLabel({ name: 'bucket:Example Models', windowMinutes: null }), 'Example')
+  assert.equal(windowLabel({ name: 'exampleWeekly', windowMinutes: 10_080 }), 'Example · Weekly')
+  assert.equal(windowLabel({ name: 'weekly', windowMinutes: 10_080 }), 'Weekly')
+  assert.equal(windowLabel({ name: 'session', windowMinutes: null }), 'Session')
+
+  const data = overview()
+  const base = data.agents[0]!.usage!.pools[0]!
+  const win = (name: string, windowMinutes: number, used: number | null, resetsAt = base.resetsAt) => ({ ...base, name, windowMinutes, reported: used, effective: used, remaining: used === null ? null : 100 - used, resetsAt })
+  const withPools = (index: number, pools: ReturnType<typeof win>[]) => {
+    data.agents[index] = { ...data.agents[index]!, usage: { ...data.agents[0]!.usage!, pools } }
+  }
+  // Two families of models, each with a short and a long window.
+  withPools(0, [win('bucket:Sample and Other models 5h', 300, 0, null), win('bucket:Example Models 5h', 300, 0), win('bucket:Example Models', 10_080, 6), win('bucket:Sample and Other models', 10_080, 50)])
+  // Windows for every model, one more for a single model, and one that reports no number.
+  withPools(1, [win('weekly', 10_080, 30), win('session', 300, 45), win('exampleWeekly', 10_080, 59), win('bucket:Silent Models', 10_080, null)])
+  assert.deepEqual(usageGroups(data.agents[0]!).map((group) => [group.name, group.top.name]), [['Sample/Other', 'bucket:Sample and Other models'], ['Example', 'bucket:Example Models']])
+  assert.deepEqual(usageGroups(data.agents[1]!).map((group) => [group.name, group.top.reported]), [[null, 45], ['Example', 59]])
+
+  const panel = await open({ tab: 'overview', requests: { 'compass.overview': ok(data) } })
+  const AGENTS = 'Agents and usage'
+  const bars = () => Object.fromEntries(walk(panel.tree()).filter((node) => node.tag === 'progress').map((node) => [node.props['aria-label'], node.props.value]))
+  // The fuller family no longer stands for the agent: each has its own line and bar.
+  assert.equal(bars()['example-agent Sample/Other used'], '50')
+  assert.equal(bars()['example-agent Example used'], '6')
+  assert.equal(bars()['example-agent used'], undefined)
+  assert.equal(bars()['sample-coder All models used'], '45')
+  assert.equal(bars()['sample-coder Example used'], '59')
+  const lines = (id: string) => {
+    const row = walk(panel.tree()).find((node) => node.tag === 'tr' && node.props['data-row'] === id)!
+    return walk(row).filter((node) => node.props.class === 'use-line').map((node) => walk(node).filter((part) => part.tag === 'span').map((part) => textOf(part)).join(' '))
+  }
+  assert.deepEqual(lines('example-agent'), ['Sample/Other 50%', 'Example 6%'])
+  assert.deepEqual(lines('sample-coder'), ['All models 45%', 'Example 59%'])
+  // An agent with one limit keeps its single figure.
+  assert.deepEqual(lines('sample-reviewer'), [])
+  assert.ok(panel.sees(/Used shows the fullest window of each group of models that has a limit of its own\./))
+
+  // Opened, every window is named by its models and its length.
+  await panel.selectRows(AGENTS, ['example-agent'])
+  for (const label of ['Sample/Other · 5h', 'Example · 5h', 'Example · Weekly', 'Sample/Other · Weekly']) assert.ok(panel.sees(label), label)
+  assert.ok(!panel.sees(/Bucket:/i))
 })
 
 test('Models: the simulator sends the rating an orchestrator would, as a dry run, and shows the answer', async () => {

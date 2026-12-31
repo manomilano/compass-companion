@@ -2,7 +2,7 @@
 // open when its row is selected. Numbers are OrcaCompass's own and unknown never reads as zero.
 import type { AgentView, Overview, PoolView } from '../../shared/types.ts'
 import type { App } from '../app.ts'
-import { orUnknown, percent, poolLabel, shortReason, yesNo } from '../format.ts'
+import { orUnknown, percent, poolGroup, shortReason, windowLabel, yesNo } from '../format.ts'
 import { h, type VNode } from '../vnode.ts'
 import { callout, disclosure, failureNote, keyValues, muted, relative, skeleton, table, unread } from './parts.ts'
 
@@ -10,15 +10,29 @@ function poolUsed(pool: PoolView): number | null {
   return pool.effective ?? pool.reported
 }
 
-/** The fullest usage window of an agent, or null when no window reports a number. */
-function fullest(agent: AgentView): PoolView | null {
-  let top: PoolView | null = null
+/** One group of models with a limit of its own, and its fullest window. */
+export interface UsageGroup {
+  /** null: the windows that count every model of the agent. */
+  name: string | null
+  top: PoolView
+}
+
+/**
+ * The fullest window of each group of models an agent holds a separate limit for. One figure for
+ * the whole agent would show the fullest group as if it were all of them. Windows without a
+ * number are left out; the windows for all models come first.
+ */
+export function usageGroups(agent: AgentView): UsageGroup[] {
+  const found = new Map<string | null, PoolView>()
   for (const pool of agent.usage?.pools ?? []) {
     const used = poolUsed(pool)
     if (used === null) continue
-    if (top === null || used > (poolUsed(top) ?? -1)) top = pool
+    const name = poolGroup(pool.name)
+    const top = found.get(name)
+    if (top === undefined || used > (poolUsed(top) ?? -1)) found.set(name, pool)
   }
-  return top
+  const groups = [...found].map(([name, top]) => ({ name, top }))
+  return [...groups.filter((group) => group.name === null), ...groups.filter((group) => group.name !== null)]
 }
 
 /** How full a window is against OrcaCompass's own thresholds; the words beside it say the same. */
@@ -37,8 +51,8 @@ function poolView(pool: PoolView, data: Overview, now: number): VNode {
   return h(
     'div',
     { class: 'pool' },
-    h('div', { class: 'between' }, h('span', null, poolLabel(pool.name)), h('span', { class: 'muted' }, used === null ? 'Unknown' : `${percent(used)} used`, pool.stale ? ' · old reading' : '')),
-    used === null ? null : meter(`${poolLabel(pool.name)} used`, used, data),
+    h('div', { class: 'between' }, h('span', null, windowLabel(pool)), h('span', { class: 'muted' }, used === null ? 'Unknown' : `${percent(used)} used`, pool.stale ? ' · old reading' : '')),
+    used === null ? null : meter(`${windowLabel(pool)} used`, used, data),
     pool.resetsAt !== null || held
       ? muted(pool.resetsAt !== null ? ['Resets ', relative(pool.resetsAt, now)] : null, held ? `${pool.resetsAt !== null ? ' · ' : ''}${percent(pool.reserved)} held for running workers` : null)
       : null
@@ -98,10 +112,13 @@ export function agentsTab(app: App): VNode {
   const rank = (agent: AgentView) => priority.includes(agent.id) ? priority.indexOf(agent.id) : priority.length
   routing.sort((a, b) => rank(a) - rank(b))
   const focus = data.agents.find((agent) => agent.id === agentFocus) ?? null
+  let split = false
   const rows = [...routing, ...inactive].map((agent) => {
     const reason = unavailable(agent, data)
-    const top = fullest(agent)
-    const used = top ? poolUsed(top) : null
+    const groups = usageGroups(agent)
+    const single = groups.length === 1 ? groups[0]! : null
+    if (groups.length > 1) split = true
+    const reset = (pool: PoolView) => (pool.resetsAt !== null ? relative(pool.resetsAt, now, true) : '—')
     return {
       key: agent.id,
       quiet: !!reason,
@@ -109,8 +126,18 @@ export function agentsTab(app: App): VNode {
         agent: agent.id,
         state: reason ?? h('span', { class: 'routing-status' }, 'Routing'),
         // No reading is never a zero: "Unknown" where the agent routes, a dash where it does not.
-        used: used !== null ? [h('span', { class: 'used' }, percent(used)), meter(`${agent.id} used`, used, data)] : !reason ? 'Unknown' : '—',
-        resets: top && top.resetsAt !== null ? relative(top.resetsAt, now, true) : '—'
+        used: single
+          ? [h('span', { class: 'used' }, percent(poolUsed(single.top))), meter(`${agent.id} used`, poolUsed(single.top)!, data)]
+          : groups.length
+            ? // Separate limits for separate models each get a line: one being full says nothing about another.
+              groups.map((group) => {
+                const label = group.name ?? 'All models'
+                return h('div', { class: 'use' }, h('div', { class: 'use-line' }, h('span', { class: 'use-name', title: windowLabel(group.top) }, label), h('span', { class: 'used' }, percent(poolUsed(group.top)))), meter(`${agent.id} ${label} used`, poolUsed(group.top)!, data))
+              })
+            : !reason
+              ? 'Unknown'
+              : '—',
+        resets: single ? reset(single.top) : groups.length ? groups.map((group) => h('div', { class: 'use use-reset' }, reset(group.top))) : '—'
       }
     }
   })
@@ -136,7 +163,10 @@ export function agentsTab(app: App): VNode {
       empty: 'OrcaCompass listed no agents.'
     }),
     focus ? agentDetail(focus, data, now) : null,
-    muted(priority.length ? 'OrcaCompass priority first.' : 'Priority unavailable. Routing agents follow status order.', ' Used shows the fullest window.'),
+    muted(
+      priority.length ? 'OrcaCompass priority first.' : 'Priority unavailable. Routing agents follow status order.',
+      split ? ' Used shows the fullest window of each group of models that has a limit of its own.' : ' Used shows the fullest window.'
+    ),
     disclosure(app, 'agents.more', 'More', () => more(data))
   )
 }

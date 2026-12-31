@@ -275,7 +275,7 @@ export function partlyFailedOperation(): OperationState {
 }
 
 function pool(patch: Partial<PoolView> = {}): PoolView {
-  return { name: 'weekly', reported: 40, reserved: 0, effective: 40, remaining: 60, status: 'ok', resetsAt: NOW + 86_400_000, snapshotAt: NOW - 120_000, stale: false, workers: 0, ...patch }
+  return { name: 'weekly', windowMinutes: 10_080, reported: 40, reserved: 0, effective: 40, remaining: 60, status: 'ok', resetsAt: NOW + 86_400_000, snapshotAt: NOW - 120_000, stale: false, workers: 0, ...patch }
 }
 
 function agent(id: string, patch: Partial<AgentView> = {}): AgentView {

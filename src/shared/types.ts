@@ -183,6 +183,8 @@ export interface PlanRequest {
 
 export interface PoolView {
   name: string
+  /** How long the window runs, when OrcaCompass says: 300 for five hours, 10080 for a week. */
+  windowMinutes: number | null
   reported: number | null
   reserved: number | null
   effective: number | null

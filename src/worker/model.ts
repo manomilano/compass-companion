@@ -46,6 +46,7 @@ function pool(value: unknown): PoolView | null {
   if (!r) return null
   return {
     name: str(r.name) ?? str(r.pool) ?? 'quota',
+    windowMinutes: num(r.windowMinutes),
     // `reported` is the current name; `usedPercent` is kept by the CLI for older readers.
     reported: num(r.reported) ?? num(r.usedPercent),
     reserved: num(r.reserved),

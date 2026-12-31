@@ -66,7 +66,7 @@ test('an unknown quota stays unknown and is never turned into zero', () => {
               { name: 'no-numbers' },
               { name: 'wrong-types', reported: '12', reserved: null, effective: 'high', remaining: true, resetsAt: 'soon', workers: [] },
               { name: 'real-zero', reported: 0, reserved: 0, effective: 0, remaining: 100, workers: 0 },
-              { name: 'older-field', usedPercent: 41.5 },
+              { name: 'older-field', usedPercent: 41.5, windowMinutes: 300 },
               { name: 'both-fields', reported: 0, usedPercent: 99 }
             ]
           }
@@ -95,6 +95,9 @@ test('an unknown quota stays unknown and is never turned into zero', () => {
   assert.equal(pools['real-zero']!.remaining, 100)
   assert.equal(pools['real-zero']!.workers, 0)
   assert.equal(pools['older-field']!.reported, 41.5)
+  // How long a window runs is kept when it is said, and unknown when it is not.
+  assert.equal(pools['older-field']!.windowMinutes, 300)
+  assert.equal(pools['real-zero']!.windowMinutes, null)
   assert.equal(pools['both-fields']!.reported, 0)
 
   // No usage at all is null, not an empty set of pools that could read as "nothing used".

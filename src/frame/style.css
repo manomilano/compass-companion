@@ -218,15 +218,21 @@ tr[aria-selected=true] td:first-child { box-shadow: inset 2px 0 var(--primary); 
 .row-off .name { font-weight: 450; }
 .num { text-align: right; }
 .used { display: block; margin-bottom: 4px; }
+.use { display: grid; align-content: start; height: 29px; }
+.use + .use { margin-top: 7px; }
+.use-line { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.use-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--muted); text-align: left; }
+.use-line .used { flex: none; }
+.use-reset { align-content: center; }
 .meter { display: block; width: 100%; height: 5px; border: 0; border-radius: 6px; overflow: hidden; appearance: none; --fill: var(--ok); }
 .meter-caution { --fill: var(--warn); }
 .meter-plain { --fill: color-mix(in srgb, var(--fg) 62%, transparent); }
 .meter-high { --fill: var(--danger); }
 .meter::-webkit-progress-bar { background: color-mix(in srgb, var(--fg) 11%, transparent); }
 .meter::-webkit-progress-value { background: var(--fill); border-radius: 6px; }
-[aria-label="Agents and usage"] .name { width: 30%; }
-[aria-label="Agents and usage"] .wide { width: 20%; text-align: right; }
-[aria-label="Agents and usage"] .num { width: 23%; }
+[aria-label="Agents and usage"] .name { width: 26%; }
+[aria-label="Agents and usage"] .wide { width: 16%; text-align: right; }
+[aria-label="Agents and usage"] .num { width: 34%; }
 [aria-label="Worker history"] th:first-child { width: 64%; }
 .table-scroll:has([aria-label="Models"]) { max-height: clamp(230px, 52vh, 620px); }
 [aria-label="Models"] th:first-child { width: 34%; }
@@ -277,8 +283,8 @@ select, input[type=text], input[type=search] { width: 100%; background: var(--bg
 .spin { width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--fg); }
 @media (max-width: 460px) {
   .wide { display: none; }
-  [aria-label="Agents and usage"] .name { width: 39%; }
-  [aria-label="Agents and usage"] .num { width: 25%; }
+  [aria-label="Agents and usage"] .name { width: 31%; }
+  [aria-label="Agents and usage"] .num { width: 40%; }
   [aria-label="Models"] th:first-child { width: 37%; }
   [aria-label="Models"] .band { width: 23%; }
   [aria-label="Models"] .num { width: 23%; }
