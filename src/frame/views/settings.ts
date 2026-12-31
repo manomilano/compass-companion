@@ -15,10 +15,15 @@ const TIER_LABEL: Record<Tier, string> = { light: 'Light', daily: 'Daily', advan
 const MODEL_ID = /^[a-z0-9][a-z0-9._:\/-]{0,127}$/
 
 function agents(app: App, base: SettingsSnapshot, values: SettingsDraft): VNode {
-  // An agent that cannot run whatever the switch says is listed apart, with the reason.
-  const blocked = (verdict: string | null) => verdict !== null && !/^used\b/i.test(verdict) && !/excluded by config/i.test(verdict)
-  const usable = base.agentRows.filter((row) => !blocked(row.verdict))
-  const unusable = base.agentRows.filter((row) => blocked(row.verdict))
+  // The switch is the person's choice and is kept whatever the agent's state, so every agent has
+  // one. Why an agent cannot take work right now is said beside it, in the order of the Agents tab.
+  const reason = (verdict: string | null): string | null => (verdict === null || /^used\b/i.test(verdict) || /excluded by config/i.test(verdict) ? null : shortReason(verdict))
+  const distance = (verdict: string | null): number => {
+    const why = reason(verdict)
+    return why === null ? 0 : why === 'Not signed in' ? 1 : why === 'Not installed' ? 3 : 2
+  }
+  const rows = [...base.agentRows].sort((a, b) => distance(a.verdict) - distance(b.verdict))
+  const waiting = rows.some((row) => reason(row.verdict) !== null && values.agents[row.id] !== false)
   return h(
     'section',
     { class: 'card' },
@@ -27,9 +32,9 @@ function agents(app: App, base: SettingsSnapshot, values: SettingsDraft): VNode 
     h(
       'div',
       { class: 'agent-options' },
-      usable.map((row) => checkbox(row.id, values.agents[row.id] !== false, (on) => app.editDraft((current) => ({ ...current, agentsReset: false, agents: { ...current.agents, [row.id]: on } })), { switch: true }))
+      rows.map((row) => checkbox(row.id, values.agents[row.id] !== false, (on) => app.editDraft((current) => ({ ...current, agentsReset: false, agents: { ...current.agents, [row.id]: on } })), { switch: true, note: reason(row.verdict) }))
     ),
-    unusable.length ? muted(`Not available: ${unusable.map((row) => `${row.id} (${shortReason(row.verdict).toLowerCase()})`).join(', ')}`) : null
+    waiting ? muted('An agent that is switched on but not signed in or not installed takes no work until that is fixed.') : null
   )
 }
 

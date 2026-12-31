@@ -196,6 +196,7 @@ select, input[type=text], input[type=search] { width: 100%; background: var(--bg
 .check input { flex: none; margin: 0; width: 15px; height: 15px; }
 .agent-options .switch { justify-content: space-between; padding: 7px 0; font-size: 13px; }
 .agent-options .switch + .switch { border-top: 1px solid var(--line); }
+.check-note { font-size: 12px; color: var(--muted); }
 .switch input { appearance: none; width: 30px; height: 17px; border-radius: 12px; background: var(--muted); order: 1; margin-left: auto; }
 .switch input::before { content: ''; display: block; width: 13px; height: 13px; margin: 2px; border-radius: 50%; background: var(--bg); }
 .switch input:checked { background: var(--ok); }

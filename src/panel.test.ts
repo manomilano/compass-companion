@@ -495,6 +495,33 @@ test('a copy that cannot be compared is raised as needing a look, not as out of 
   assert.ok(panel.button('Copy request'))
 })
 
+test('every agent keeps its switch, with the reason it cannot take work beside it', async () => {
+  const snapshot = settingsSnapshot()
+  snapshot.agentRows.unshift(
+    { id: 'absent', installed: false, enabledInOrca: 'yes', verdict: 'not used: not installed', models: null },
+    { id: 'signed-out', installed: false, enabledInOrca: 'yes', verdict: 'not used: not signed in or unavailable: a synthetic reason', models: null },
+    { id: 'skipped', installed: true, enabledInOrca: 'yes', verdict: 'not used: excluded by config', models: 1 }
+  )
+  snapshot.values.agents = { ...snapshot.values.agents, absent: true, 'signed-out': true, skipped: false }
+  const panel = await open({ tab: 'setup', requests: { 'settings.read': ok(snapshot) } })
+  const switches = (): VNode[] => walk(panel.tree()).filter((node) => node.tag === 'label' && typeof node.props.class === 'string' && node.props.class.includes('switch'))
+  // Working agents first, then the Agents tab's order for the rest.
+  assert.deepEqual(switches().map((node) => walk(node).filter((part) => part.tag === 'span' || part.tag === 'small').map((part) => textOf(part)).join(' | ')), ['skipped', 'example-agent', 'sample-coder', 'signed-out | Not signed in', 'absent | Not installed'])
+  assert.ok(!panel.sees(/Not available:/))
+  assert.ok(panel.sees(/switched on but not signed in or not installed takes no work/))
+  assert.equal(panel.checked('signed-out'), true)
+  assert.equal(panel.checked('skipped'), false)
+
+  // An agent that is switched on but cannot run can still be switched off, and that is a change to save.
+  await panel.toggle('signed-out')
+  await panel.toggle('absent')
+  assert.equal(panel.checked('signed-out'), false)
+  assert.equal(panel.app.state.draft!.agents['signed-out'], false)
+  assert.equal(panel.app.state.draft!.agents.absent, false)
+  assert.ok(panel.app.settingsDirty())
+  assert.ok(!panel.sees(/switched on but not signed in or not installed takes no work/))
+})
+
 test('Setup: one page holds what is installed and the settings, and a missing CLI shows no settings', async () => {
   const panel = await open({ tab: 'setup' })
   assert.ok(panel.sees(/Shared by all projects/))

@@ -154,12 +154,13 @@ export function table(options: TableOptions): VNode {
   )
 }
 
-export function checkbox(label: string, checked: boolean, onChange: (checked: boolean) => void, options: { disabled?: boolean; switch?: boolean } = {}): VNode {
+export function checkbox(label: string, checked: boolean, onChange: (checked: boolean) => void, options: { disabled?: boolean; switch?: boolean; note?: string | null } = {}): VNode {
   return h(
     'label',
     { class: `check${options.switch ? ' switch' : ''}${options.disabled ? ' check-off' : ''}` },
     h('input', { type: 'checkbox', role: options.switch ? 'switch' : undefined, checked, disabled: options.disabled === true, onchange: (event: Event) => onChange((event.target as HTMLInputElement).checked) }),
-    h('span', null, label)
+    h('span', null, label),
+    options.note ? h('small', { class: 'check-note' }, options.note) : null
   )
 }
 
