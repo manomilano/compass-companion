@@ -30,6 +30,8 @@ export const STATUS_INTERVAL = 5 * 60_000
 export const TAB_IDS = ['overview', 'models', 'history', 'setup'] as const
 /** The section of the Models tab that shows where each tier would go right now. */
 export const PICKS = 'models.picks'
+/** The section of Setup where models are blocked; its list of models is the ranking's. */
+export const BLOCKED = 'settings.blocked'
 export type TabId = (typeof TAB_IDS)[number]
 
 export type RequestName = keyof PluginRequests
@@ -293,6 +295,9 @@ export class App {
     this.set({ open: { ...this.state.open, [id]: !this.isOpen(id, byDefault) } })
     // The picks come from the status, which the Models tab does not otherwise need.
     if (id === PICKS && this.isOpen(id) && this.state.overview === null && this.state.installState?.cli.status !== 'missing') void this.loadOverview()
+    // Blocking picks from the models OrcaCompass lists, so nothing has to be typed.
+    const { rankings, rankingBusy, capabilities, modelAxis } = this.state
+    if (id === BLOCKED && this.isOpen(id) && !Object.keys(rankings).length && !rankingBusy && capabilities?.ranking !== false) void this.loadRanking(modelAxis)
   }
 
   /** Whether the settings draft differs from what was read. */

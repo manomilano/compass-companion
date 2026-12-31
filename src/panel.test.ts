@@ -704,6 +704,32 @@ test('Settings exposes favorites and blocked models as separate editable questio
   assert.deepEqual(panel.inputs('settings.save'), [])
 })
 
+test('Setup: a single model is blocked by picking it from OrcaCompass’s list, never by typing', async () => {
+  const panel = await open({ tab: 'setup' })
+  assert.deepEqual(panel.inputs('models.read'), [])
+  await panel.press(/Which models are blocked/)
+  // The list is the ranking's, read once when the section opens.
+  assert.deepEqual(panel.inputs('models.read'), [{ axis: 'coding' }])
+  assert.ok(!walk(panel.tree()).some((node) => node.tag === 'input' && node.props.type === 'text'), 'no free text to mistype')
+  const offered = () => walk(panel.tree()).filter((node) => node.tag === 'option' && /^sample-model/.test(String(node.props.value))).map((node) => node.props.value)
+  assert.deepEqual(offered(), [...offered()].sort(), 'in alphabetical order, so a model is easy to find')
+  for (const id of ['sample-model-1', 'sample-model-7', 'sample-model-9', 'sample-model-x']) assert.ok(offered().includes(id), id)
+  assert.ok(offered().includes('sample-model-4'))
+  assert.equal(panel.button('Block')?.props.disabled, true)
+
+  await panel.choose('Block one model', 'sample-model-4')
+  await panel.press('Block')
+  assert.ok(panel.app.state.draft?.banModels.includes('sample-model-4'))
+  assert.ok(panel.checked('sample-model-4'), 'it is listed as blocked, and can be unticked')
+  assert.ok(!offered().includes('sample-model-4'))
+  assert.ok(panel.sees('1 unsaved change'))
+  // A value that is not on the list is never added, whatever reaches the control.
+  await panel.choose('Block one model', 'not-a-listed-model')
+  assert.equal(panel.button('Block')?.props.disabled, true)
+  assert.deepEqual(panel.inputs('settings.save'), [])
+  assert.equal(panel.inputs('models.read').length, 1)
+})
+
 test('every state draws: each fixture profile on each tab', async () => {
   const installs = { clean: cleanInstall(), noNode: noNodeInstall(), healthy: healthyInstall(), staleProject: staleProjectInstall(), staleCli: staleCliInstall(), conflict: conflictInstall(), remote: remoteInstall() }
   for (const [name, install] of Object.entries(installs)) {

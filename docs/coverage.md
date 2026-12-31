@@ -58,7 +58,7 @@ project. No folder name is used to fill in a missing project.
 | `allowAgents`, `denyAgents` | all agents | edit | one switch per agent; Reset clears both lists | `setup --apply` (`agents.enable`, `agents.disable`, `agents.reset`) | `src/shared/settings.test.ts` |
 | `pins` | none | edit | favorite agent and model per tier | `setup --apply` (`pins`) | `src/shared/settings.test.ts` |
 | `preferRiskLimit` | 90 | edit | slider in tier preferences | `setup --apply` (`preferRiskLimit`) | `src/shared/settings.test.ts` |
-| `banModels` | none | edit | checkbox per family, plus a field for a single id | `setup --apply` (`banModels.add`, `banModels.remove`) | `src/shared/settings.test.ts` |
+| `banModels` | none | edit | checkbox per family, plus a list of the models from `ranking` and the tier options to pick a single one | `setup --apply` (`banModels.add`, `banModels.remove`) | `src/shared/settings.test.ts`, `src/panel.test.ts` |
 | `allowNoQuotaAgents` | off | edit, with a billing warning that must be accepted | Advanced settings switch | `no-quota on\|off` | `src/shared/settings.test.ts`, `src/panel.test.ts` |
 | `update.mode` | `notify` | edit between `notify` and `off`; `auto` is shown when set but never turned on here | Advanced settings select | `update-mode notify\|off` | `src/worker/compass.test.ts` |
 | `riskThresholds.cautionPercent`, `.highPercent` | 85, 90 | read (Agents › More) | — | by hand | `src/worker/model.test.ts` |

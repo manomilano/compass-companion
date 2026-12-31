@@ -3,13 +3,14 @@
 // which keep the keys this panel does not know.
 import { describeChanges, type SettingsDraft } from '../../shared/settings.ts'
 import { TIERS, type SettingsSnapshot, type Tier } from '../../shared/types.ts'
-import type { App } from '../app.ts'
+import { BLOCKED, type App } from '../app.ts'
 import { shortReason } from '../format.ts'
 import { h, type VNode } from '../vnode.ts'
 import { actions, busy, button, callout, checkbox, disclosure, failureNote, muted, sectionLabel, select, skeleton, unread } from './parts.ts'
 
 const AUTOMATIC = '__automatic__'
 const BEST = '__best__'
+const NONE = ''
 const TIER_LABEL: Record<Tier, string> = { light: 'Light', daily: 'Daily', advanced: 'Advanced', frontier: 'Frontier' }
 const MODEL_ID = /^[a-z0-9][a-z0-9._:\/-]{0,127}$/
 
@@ -61,15 +62,21 @@ function blockedModels(app: App, base: SettingsSnapshot, values: SettingsDraft):
   const others = values.banModels.filter((entry) => !families.has(entry.toLowerCase()))
   const toggle = (entry: string, on: boolean) =>
     app.editDraft((current) => ({ ...current, banModels: on ? [...current.banModels.filter((item) => item !== entry), entry] : current.banModels.filter((item) => item.toLowerCase() !== entry.toLowerCase()) }))
-  const pending = app.state.newBan.trim().toLowerCase()
+  // The models to pick from are the ones OrcaCompass lists: its ranking, and each tier's options.
+  const known = new Map<string, string[]>()
+  for (const ranking of Object.values(app.state.rankings)) for (const model of ranking?.models ?? []) known.set(model.id, model.agents)
+  for (const options of Object.values(base.tierOptions)) for (const option of options) if (option.model && !known.has(option.model)) known.set(option.model, [option.agent])
+  const blocked = new Set(values.banModels.map((entry) => entry.toLowerCase()))
+  const choices = [...known].filter(([id]) => MODEL_ID.test(id) && !blocked.has(id.toLowerCase())).sort(([a], [b]) => a.localeCompare(b))
+  const picked = choices.some(([id]) => id === app.state.newBan) ? app.state.newBan : NONE
   const block = () => {
-    if (!MODEL_ID.test(pending)) return
-    toggle(pending, true)
+    if (picked === NONE) return
+    toggle(picked, true)
     app.set({ newBan: '' })
   }
   return disclosure(
     app,
-    'settings.blocked',
+    BLOCKED,
     `Which models are blocked? (${values.banModels.length})`,
     () =>
       h(
@@ -81,26 +88,14 @@ function blockedModels(app: App, base: SettingsSnapshot, values: SettingsDraft):
           base.families.map((family) => checkbox(family.family, values.banModels.some((entry) => entry.toLowerCase() === family.family.toLowerCase()), (on) => toggle(family.family, on))),
           others.map((entry) => checkbox(entry, true, (on) => toggle(entry, on)))
         ),
-        h(
-          'div',
-          { class: 'inline-field' },
-          h(
-            'label',
-            { class: 'field' },
-            h('span', { class: 'field-label' }, 'Block one model'),
-            h('input', {
-              type: 'text',
-              class: 'mono',
-              placeholder: 'model id',
-              spellcheck: 'false',
-              autocomplete: 'off',
-              value: app.state.newBan,
-              oninput: (event: Event) => app.set({ newBan: (event.target as HTMLInputElement).value }),
-              onkeydown: (event: KeyboardEvent) => (event.key === 'Enter' ? block() : undefined)
-            })
-          ),
-          button('Block', { small: true, disabled: !MODEL_ID.test(pending), onPress: block })
-        )
+        choices.length
+          ? h(
+              'div',
+              { class: 'inline-field' },
+              select('Block one model', picked, [{ value: NONE, label: 'Choose a model…', disabled: true }, ...choices.map(([id, agents]) => ({ value: id, label: agents.length ? `${id} · ${agents.join(', ')}` : id }))], (value) => app.set({ newBan: value })),
+              button('Block', { small: true, disabled: picked === NONE, onPress: block })
+            )
+          : muted(app.state.rankingBusy ? 'Reading the models to choose from…' : known.size ? 'Every listed model is blocked.' : 'This OrcaCompass does not list single models here. Block a family above.')
       )
   )
 }
