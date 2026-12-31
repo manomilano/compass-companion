@@ -38,6 +38,7 @@ import { patch } from './frame/dom.ts'
 import { workerStatus } from './frame/format.ts'
 import { beyondTitle, statusCounts } from './frame/views/history.ts'
 import { fixRequest, installVerdict } from './frame/views/install.ts'
+import { podium } from './frame/views/simulate.ts'
 import { textOf, walk, type VNode } from './frame/vnode.ts'
 import type { InstallState } from './shared/types.ts'
 
@@ -306,7 +307,12 @@ test('Models: the simulator sends the rating an orchestrator would, as a dry run
   assert.ok(panel.sees('Would route'))
   assert.ok(panel.sees('example-agent · sample-model-1 · low'), 'the route is written as agent, model and effort')
   assert.ok(panel.sees(/For coding high · agentic low · reasoning low · effort auto\./))
-  assert.deepEqual(panel.rows('Next in line').length > 0, true)
+  // The answer is the top routes in order, and nothing more: no table, and no effort or note on the runner-up.
+  const top = () => walk(panel.tree()).filter((node) => node.tag === 'li' && /\bplace\b/.test(String(node.props.class))).map((node) => [String(node.props.class), textOf(walk(node).find((part) => part.props.class === 'place-name')!)])
+  assert.deepEqual(top(), [['place place-1', 'example-agent · sample-model-1 · low'], ['place place-2', 'sample-coder · sample-model-2']])
+  assert.ok(!walk(panel.tree()).some((node) => node.tag === 'table' && node.props['aria-label'] === 'Next in line'))
+  assert.ok(panel.button('Why this route'))
+  assert.ok(panel.button('Left out 1'))
 
   // A changed request marks the answer as out of date until it is asked again.
   assert.ok(!panel.sees(/changed since this answer/))
@@ -319,6 +325,15 @@ test('Models: the simulator sends the rating an orchestrator would, as a dry run
 
   assert.deepEqual([...new Set(panel.names())].sort(), ['compass.capabilities', 'install.state', 'models.read', 'route.preview'])
   assert.equal(panel.names().filter((name) => MUTATING.includes(name)).length, 0)
+})
+
+test('Models: a simulated answer names at most three routes, and none that cannot take the job', () => {
+  const option = (model: string, blocked = false) => ({ ...routePreview('ok').pick!, model, blocked })
+  const view = routePreview('ok', { alternatives: [option('second'), option('used-up', true), option('third'), option('fourth')] })
+  assert.deepEqual(podium(view).map((item) => item.model), ['sample-model-1', 'second', 'third'])
+  // Without a pick nobody came first, so nobody is ranked behind it either.
+  assert.deepEqual(podium(routePreview('decide')), [])
+  assert.deepEqual(podium(routePreview('none')), [])
 })
 
 test('History: each worker says which project it came from and what it was asked', async () => {

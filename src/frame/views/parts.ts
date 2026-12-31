@@ -11,12 +11,6 @@ export function badge(tone: Tone, label: string): VNode {
   return h('span', { class: `badge badge-${tone}` }, label)
 }
 
-/** A route as OrcaCompass prints one: agent · model · effort. */
-export function routeChip(agent?: string | null, model?: string | null, effort?: string | null): VNode | null {
-  const parts = [agent, model, effort].filter((part): part is string => Boolean(part))
-  return parts.length ? h('span', { class: 'route-chip' }, parts.join(' · ')) : null
-}
-
 /** A section heading. */
 export function sectionLabel(text: string): VNode {
   return h('h2', { class: 'label' }, text)

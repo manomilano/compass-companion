@@ -12,6 +12,8 @@
   --focus: var(--orca-ring, #75afff);
   --radius: clamp(6px, var(--orca-radius, 9px), 12px);
   --route: #edbe65;
+  --silver: #c9ced9;
+  --bronze: #d99a68;
   --live: #8fbcff;
   --ok: #69d6ad;
   --warn: #f4ad78;
@@ -33,6 +35,8 @@
   --primary: var(--orca-primary, #252831);
   --on-primary: var(--orca-primary-foreground, white);
   --route: #916116;
+  --silver: #666d7a;
+  --bronze: #96582a;
   --live: #1d5fc4;
   --ok: #137456;
   --warn: #a04c17;
@@ -168,6 +172,13 @@ hr { border: none; border-top: 1px solid var(--line); }
 .mark-unsure::before { content: '?'; inset: 0; font-size: 11px; font-weight: 750; line-height: 9px; text-align: center; }
 /* One installed thing: its name and state on a line, then its facts. */
 .part { display: flex; flex-direction: column; gap: 7px; padding-top: 11px; border-top: 1px solid var(--line); }
+/* The top three routes of a simulated request, in gold, silver and bronze. */
+.podium { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
+.place { display: flex; align-items: center; gap: 9px; padding-inline: 9px; font-weight: 560; color: var(--medal); }
+.place-1 { --medal: var(--route); padding-block: 7px; font-size: 14px; font-weight: 640; background: color-mix(in srgb, var(--medal) 11%, transparent); border-radius: 7px; }
+.place-2 { --medal: var(--silver); }
+.place-3 { --medal: var(--bronze); }
+.medal { flex: none; display: grid; place-items: center; width: 19px; height: 19px; border-radius: 50%; font-size: 11px; font-weight: 750; color: var(--bg); background: var(--medal); }
 .scale-hint { color: var(--muted); font-weight: 400; }
 .part-title { font-size: 13px; font-weight: 620; }
 .segment:disabled { cursor: default; opacity: .5; }
@@ -238,11 +249,7 @@ tr[aria-selected=true] td:first-child { box-shadow: inset 2px 0 var(--primary); 
 /* The chosen one is filled and outlined, so it stands apart on a dark panel as well as a light one. */
 .segment[aria-checked=true] { background: color-mix(in srgb, var(--fg) 17%, var(--bg)); color: var(--fg); font-weight: 650; box-shadow: 0 0 0 1px color-mix(in srgb, var(--fg) 42%, var(--bg)); }
 .request-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-.route-chip { display: inline-block; font-weight: 560; color: var(--route); background: color-mix(in srgb, var(--route) 10%, transparent); padding: 5px 9px; border-radius: 6px; }
 .model { color: var(--muted); display: block; margin-top: 1px; }
-[aria-label="Route per tier"] .tier { width: clamp(74px, 23vw, 110px); }
-[aria-label="Route per tier"] th:last-child, [aria-label="Next in line"] th:nth-child(2) { width: clamp(56px, 18vw, 100px); }
-[aria-label="Route per tier"] tr[aria-selected=true] td:first-child { box-shadow: inset 2px 0 var(--route); color: var(--route); }
 .field-label { font-weight: 520; }
 select, input[type=text], input[type=search] { width: 100%; background: var(--bg); border-color: var(--orca-input, var(--line)); font-weight: 450; padding-inline: 7px; }
 .check { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: 12px; }

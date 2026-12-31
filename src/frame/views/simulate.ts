@@ -4,7 +4,7 @@ import { DEMANDS, LEVELS, type Demand, type Level, type RouteOption, type RouteP
 import type { App } from '../app.ts'
 import { orUnknown, percent } from '../format.ts'
 import { h, type VNode } from '../vnode.ts'
-import { actions, badge, button, callout, disclosure, failureNote, muted, relative, routeChip, skeleton, table } from './parts.ts'
+import { actions, badge, button, callout, disclosure, failureNote, muted, relative, skeleton, table } from './parts.ts'
 
 const WORD: Record<string, string> = { min: 'Min', low: 'Low', mid: 'Mid', high: 'High', top: 'Top', default: 'Auto' }
 const LEVEL_CHOICES = LEVELS.map((level) => ({ value: level as string, label: WORD[level] ?? level }))
@@ -33,12 +33,34 @@ export function requestWords(request: RoutePreviewRequest): string {
   return `coding ${needs.coding} · agentic ${needs.agentic} · reasoning ${needs.reasoning} · effort ${request.demand ?? 'auto'}`
 }
 
-function routeCells(pick: RouteOption) {
-  return { route: [h('strong', null, orUnknown(pick.agent)), ' ', h('span', { class: 'model' }, orUnknown(pick.model))], effort: pick.effort ?? '—' }
+/**
+ * The three best routes for the request: the one OrcaCompass picks, then its next two. A route whose
+ * quota is used up cannot take the job, so it holds no place.
+ */
+export function podium(view: RoutePreview): RouteOption[] {
+  if (!view.pick) return []
+  return [view.pick, ...view.alternatives.filter((option) => !option.blocked)].slice(0, 3)
+}
+
+/** First, second and third as a short list in medal colours. Only the winner carries its effort. */
+function places(options: RouteOption[]): VNode {
+  return h(
+    'ol',
+    { class: 'podium', 'aria-label': 'Top routes' },
+    options.map((option, index) =>
+      h(
+        'li',
+        { class: `place place-${index + 1}` },
+        h('span', { class: 'medal', 'aria-hidden': 'true' }, String(index + 1)),
+        h('span', { class: 'place-name' }, [orUnknown(option.agent), orUnknown(option.model), ...(index === 0 && option.effort ? [option.effort] : [])].join(' · '))
+      )
+    )
+  )
 }
 
 function answer(app: App, view: RoutePreview, asked: RoutePreviewRequest | null, changed: boolean): VNode {
   const pick = view.pick
+  const top = podium(view)
   const facts = [
     view.costTier ? `${view.costTier} cost` : null,
     pick?.confidence ? `${pick.confidence} confidence` : null,
@@ -56,22 +78,11 @@ function answer(app: App, view: RoutePreview, asked: RoutePreviewRequest | null,
     ),
     asked ? muted('For ', requestWords(asked), '.') : null,
     changed ? h('p', { class: 'warn-text', role: 'status' }, 'The request above changed since this answer. Ask again for a new one.') : null,
-    pick ? h('div', null, routeChip(pick.agent, pick.model, pick.effort)) : null,
+    top.length ? places(top) : null,
     muted('Answered ', relative(view.previewedAt, app.state.now), facts.length ? ` · ${facts.join(' · ')}` : null),
     view.unexpectedReservation ? callout('danger', 'This dry run reported a reservation', h('p', null, 'That should never happen. Check `orcacompass status` and report it to OrcaCompass.')) : null,
     view.warnings.map((warning) => callout('warning', null, h('p', null, warning))),
     view.options.map((option) => h('p', null, h('strong', null, option.kind), ' ', option.text)),
-    view.alternatives.length
-      ? table({
-          label: 'Next in line',
-          columns: [
-            { key: 'route', label: 'Next in line' },
-            { key: 'effort', label: 'Effort' },
-            { key: 'note', label: 'Note', class: 'wide' }
-          ],
-          rows: view.alternatives.map((option, index) => ({ key: String(index), cells: { ...routeCells(option), note: option.blocked ? 'Quota exhausted' : (option.reason ?? '') } }))
-        })
-      : null,
     view.reasons.length ? disclosure(app, 'simulate.why', 'Why this route', () => view.reasons.map((reason) => muted(reason))) : null,
     view.skipped.length
       ? disclosure(app, 'simulate.out', 'Left out', () =>
