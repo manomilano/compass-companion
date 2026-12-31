@@ -1,0 +1,345 @@
+// View models the worker sends to the panel. Everything here is already validated, normalized
+// and redacted by the worker: the panel never sees raw CLI output or absolute home paths.
+
+export type Scope = 'global' | 'project'
+
+export type ComponentStatus =
+  | 'current'
+  | 'stale'
+  | 'missing'
+  | 'incompatible'
+  | 'modified'
+  | 'unknown'
+  | 'unreadable'
+  | 'conflict'
+
+export const TIERS = ['light', 'daily', 'advanced', 'frontier'] as const
+export type Tier = (typeof TIERS)[number]
+export const LEVELS = ['min', 'low', 'mid', 'high', 'top'] as const
+export type Level = (typeof LEVELS)[number]
+export const DEMANDS = ['low', 'mid', 'high', 'top'] as const
+export type Demand = (typeof DEMANDS)[number]
+
+/** A failure the panel can show as it is. `code` is stable; `message` is already redacted. */
+export interface Failure {
+  code:
+    | 'not_installed'
+    | 'unsupported'
+    | 'timeout'
+    | 'cancelled'
+    | 'exit_nonzero'
+    | 'invalid_json'
+    | 'too_large'
+    | 'spawn_failed'
+    | 'remote_workspace'
+    | 'busy'
+    | 'stale_plan'
+    | 'changed_externally'
+    | 'invalid_input'
+    | 'config_error'
+  message: string
+  /** A reviewed command the person can run themselves, when the plugin could not. */
+  command?: string
+  exitCode?: number | null
+}
+
+export type Result<T> = { ok: true; value: T } | { ok: false; error: Failure }
+
+export interface WorkspaceInfo {
+  /** Identity of the focused workspace; results computed for another key must be dropped. */
+  key: string
+  name: string | null
+  /** `local` runs on this computer. Anything else is never given local commands. */
+  location: 'local' | 'remote' | 'none'
+  /** Why project actions are unavailable, when they are. */
+  note: string | null
+}
+
+export interface Prerequisite {
+  name: 'node' | 'npm'
+  found: boolean
+  version: string | null
+  ok: boolean
+  note: string | null
+}
+
+export interface CliInstall {
+  location: string
+  version: string | null
+  active: boolean
+  kind: 'global' | 'transient' | 'unresolved'
+}
+
+export interface CliState {
+  status: ComponentStatus
+  statusText: string
+  installs: CliInstall[]
+  /** Version in the active installation's own package metadata. */
+  installedVersion: string | null
+  /** Version the active executable printed for `--version`, or null when it could not run. */
+  reportedVersion: string | null
+  /** Version stamped in the Skill bundled with the active CLI. */
+  bundledSkillVersion: string | null
+}
+
+export interface SkillCopy {
+  /** Stable id of the real folder behind this copy. */
+  key: string
+  scope: Scope
+  location: string
+  /** Agent folders that hold or link to this copy, such as `.claude`. */
+  folders: string[]
+  /** Agents the Skill installer says use this copy; null until its inventory was loaded. */
+  agents: { id: string; name: string }[] | null
+  version: string | null
+  status: ComponentStatus
+  statusText: string
+  /** A copy for the same agent folder exists in the other scope; precedence is not verified. */
+  overlap: boolean
+}
+
+export interface UpdateInfo {
+  /** Saved mode in the OrcaCompass config, or null when it could not be read. */
+  configuredMode: string | null
+  /** Whether OrcaCompass's unattended CLI updates are on, or null when not known. */
+  automaticOn: boolean | null
+  latest: string | null
+  /** When npm last answered a lookup (epoch ms), from OrcaCompass's own state. */
+  lastCheckAt: number | null
+  lastError: string | null
+  /** Source of `latest`: a lookup made now, or the last one OrcaCompass recorded. */
+  source: 'checked-now' | 'last-recorded' | 'none'
+  available: boolean
+}
+
+export interface InstallState {
+  generatedAt: number
+  workspace: WorkspaceInfo
+  prerequisites: Prerequisite[]
+  cli: CliState
+  skills: SkillCopy[]
+  /** Agents the Skill installer knows on this machine; null until its inventory was loaded. */
+  knownAgents: { id: string; name: string }[] | null
+  inventoryNote: string | null
+  update: UpdateInfo
+  pluginVersion: string
+  warnings: string[]
+}
+
+export type StepKind = 'cli' | 'skill'
+
+export interface PlanStep {
+  id: string
+  kind: StepKind
+  title: string
+  scope: Scope | 'shared'
+  agent: { id: string; name: string } | null
+  targetVersion: string | null
+  /** The exact operation, as a copyable command line. */
+  command: string
+  /** Where it runs, in words. */
+  runsIn: string
+  warnings: string[]
+}
+
+export interface Plan {
+  id: string
+  workspaceKey: string
+  createdAt: number
+  steps: PlanStep[]
+  notes: string[]
+}
+
+export type StepOutcome = 'pending' | 'running' | 'verified' | 'failed' | 'unverified' | 'cancelled' | 'skipped'
+
+export interface StepResult {
+  stepId: string
+  outcome: StepOutcome
+  detail: string
+}
+
+export interface OperationState {
+  id: string
+  planId: string
+  status: 'running' | 'done' | 'cancelled'
+  startedAt: number
+  finishedAt: number | null
+  steps: PlanStep[]
+  results: StepResult[]
+}
+
+export interface PlanRequest {
+  workspaceKey: string
+  /** Update the shared CLI to the release the last check found. */
+  cli: boolean
+  /** Refresh these existing copies, by key, for the agents listed (all of the copy's when empty). */
+  copies: { key: string; agentIds: string[] }[]
+  /** Install the Skill for agents that do not have it yet. */
+  install: { scope: Scope; agentIds: string[] } | null
+}
+
+export interface PoolView {
+  name: string
+  reported: number | null
+  reserved: number | null
+  effective: number | null
+  remaining: number | null
+  status: string | null
+  resetsAt: number | null
+  snapshotAt: number | null
+  stale: boolean
+  workers: number | null
+}
+
+export interface AgentView {
+  id: string
+  installed: boolean | null
+  enabledInOrca: string | null
+  models: number | null
+  note: string | null
+  skipped: string | null
+  /** null: OrcaCompass reported no usage object at all for this agent. */
+  usage: {
+    status: string | null
+    updatedAt: number | null
+    retained: boolean
+    error: string | null
+    pools: PoolView[]
+  } | null
+}
+
+export interface ReservationView {
+  id: string
+  state: string | null
+  live: boolean | null
+  agent: string | null
+  model: string | null
+  effort: string | null
+  createdAt: number | null
+}
+
+export interface RouteOption {
+  agent: string | null
+  model: string | null
+  effort: string | null
+  costTier: string | null
+  confidence: string | null
+  blocked: boolean | null
+  reason: string | null
+  score: number | null
+  prospective: number | null
+}
+
+export interface TierPick {
+  tier: Tier
+  status: string | null
+  pick: RouteOption | null
+  alternatives: RouteOption[]
+  warnings: string[]
+}
+
+export interface Overview {
+  fetchedAt: number
+  cliVersion: string | null
+  evidence: { source: string | null; fetchedAt: number | null; models: number | null } | null
+  evidenceWarning: string | null
+  placements: { builtAt: number | null; version: string | null } | null
+  orcaAgents: { known: boolean | null; disabled: string[] } | null
+  thresholds: { caution: number | null; high: number | null }
+  agents: AgentView[]
+  tiers: TierPick[]
+  reservations: ReservationView[]
+  banned: number | null
+  rejected: number | null
+  update: UpdateInfo
+  warnings: string[]
+}
+
+export interface Pin {
+  agent: string
+  model: string | null
+}
+
+export interface SettingsValues {
+  /** Agent id to whether routing may use it. */
+  agents: Record<string, boolean>
+  pins: Record<Tier, Pin | null>
+  banModels: string[]
+  preferRiskLimit: number
+  updateMode: string | null
+  noQuota: boolean | null
+}
+
+export interface SettingsSnapshot {
+  fetchedAt: number
+  /** Hash of the config file as it was read; a save is refused when it no longer matches. */
+  fingerprint: string
+  configExists: boolean | null
+  configLocation: string | null
+  values: SettingsValues
+  defaultPreferRiskLimit: number
+  agentRows: { id: string; installed: boolean | null; enabledInOrca: string | null; verdict: string | null; models: number | null }[]
+  tierOptions: Record<Tier, { agent: string; model: string | null; blocked: boolean | null; usagePercent: number | null }[]>
+  families: { family: string; models: number; banned: boolean | null }[]
+  updateModeSource: string | null
+  automaticOn: boolean | null
+  /** Settings this CLI version cannot read or write through a supported command. */
+  unsupported: string[]
+}
+
+export interface SettingsChange {
+  label: string
+  before: string
+  after: string
+  /** The change could start billed usage; the panel asks again before saving it. */
+  billing: boolean
+}
+
+export interface SettingsPreview {
+  changes: SettingsChange[]
+  /** What the CLI's own read-only preview answered for the patch, per tier. */
+  tiers: TierPick[] | null
+  warnings: string[]
+}
+
+export interface RoutePreviewRequest {
+  tier?: Tier
+  needs?: { coding: Level; agentic: Level; reasoning: Level }
+  demand?: Demand
+}
+
+export interface RoutePreview {
+  /** Always true: this plugin only ever asks for dry runs. */
+  preview: true
+  requested: string
+  previewedAt: number
+  status: string | null
+  pick: RouteOption | null
+  costTier: string | null
+  reasons: string[]
+  warnings: string[]
+  alternatives: RouteOption[]
+  skipped: { agent: string | null; model: string | null; reason: string | null }[]
+  scores: { axis: string; score: number | null; band: string | null }[]
+  options: { kind: string; text: string }[]
+  evidenceSource: string | null
+  /** True when the CLI answered with a reservation, which a dry run must never do. */
+  unexpectedReservation: boolean
+}
+
+export interface Capabilities {
+  cliVersion: string | null
+  /** Command forms the installed CLI's own help lists. */
+  status: boolean
+  setupJson: boolean
+  setupPreview: boolean
+  setupApply: boolean
+  updateCheck: boolean
+  updateMode: boolean
+  noQuota: boolean
+  routeDryRun: boolean
+  routeNeeds: boolean
+  skillOnlyInstall: boolean
+  /** Not offered by any known release: decision history and statistics. */
+  history: false
+}

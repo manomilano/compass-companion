@@ -1,0 +1,38 @@
+// The panel <-> worker contract, declared once: src/panel.tsx and src/worker.ts both read it.
+import type { SettingsDraft } from './shared/settings.ts'
+import type {
+  Capabilities,
+  InstallState,
+  OperationState,
+  Overview,
+  Plan,
+  PlanRequest,
+  Result,
+  RoutePreview,
+  RoutePreviewRequest,
+  SettingsPreview,
+  SettingsSnapshot,
+  UpdateInfo
+} from './shared/types.ts'
+
+declare module 'orca' {
+  interface PluginRequests {
+    /** Reads what is installed. `inventory` also asks the Skill installer which agents use each copy. */
+    'install.state': { input: { inventory?: boolean }; output: InstallState }
+    /** Asks npm for the latest release now; only sent from the person's own press. */
+    'install.check': { output: Result<UpdateInfo> }
+    'install.plan': { input: PlanRequest; output: Result<Plan> }
+    'install.retry': { input: { operationId: string }; output: Result<Plan> }
+    /** Runs a plan the person confirmed. */
+    'install.run': { input: { planId: string }; output: Result<OperationState> }
+    'install.wait': { input: { operationId: string; revision: number }; output: Result<{ operation: OperationState; revision: number }> }
+    'install.cancel': { input: { operationId: string }; output: Result<OperationState> }
+    'compass.capabilities': { output: Capabilities }
+    'compass.overview': { output: Result<Overview> }
+    'settings.read': { output: Result<SettingsSnapshot> }
+    'settings.preview': { input: { draft: SettingsDraft }; output: Result<SettingsPreview> }
+    'settings.save': { input: { draft: SettingsDraft; fingerprint: string }; output: Result<{ snapshot: SettingsSnapshot; notes: string[] }> }
+    /** Always a dry run: nothing is reserved and no worker is launched. */
+    'route.preview': { input: RoutePreviewRequest; output: Result<RoutePreview> }
+  }
+}
