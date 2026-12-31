@@ -402,6 +402,14 @@ test('Setup: one page holds what is installed and the settings, and a missing CL
   assert.deepEqual(clean.inputs('settings.read'), [])
 })
 
+test('an answer read after the page’s last clock tick is shown as just read, not as due', async () => {
+  const later = { ...overview(), fetchedAt: overview().fetchedAt + 20_000 }
+  const panel = await open({ requests: { 'compass.overview': ok(later) } })
+  assert.equal(panel.app.state.now, later.fetchedAt)
+  assert.ok(panel.sees(/Read just now/))
+  assert.ok(!panel.sees(/in a moment/))
+})
+
 test('the one Refresh reads the open tab again, and leaves unsaved settings alone', async () => {
   const panel = await open({ tab: 'overview', requests: { 'compass.overview': ok(overview()), 'settings.read': ok(settingsSnapshot()) } })
   const asked = (name: string) => panel.names().filter((item) => item === name).length

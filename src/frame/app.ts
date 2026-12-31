@@ -220,6 +220,11 @@ export class App {
     }
   }
 
+  /** The page's clock only moves twice a minute; an answer read after that is not from the future. */
+  private atLeast(at: number): number {
+    return Math.max(this.state.now, at)
+  }
+
   /** Called after every change, so the page can draw again. */
   subscribe(listener: () => void): void {
     this.listeners.push(listener)
@@ -520,7 +525,7 @@ export class App {
       if (!answer.ok) this.set({ overviewError: answer.error })
       else {
         const { installState, installBusy } = this.state
-        this.set({ overview: answer.value })
+        this.set({ overview: answer.value, now: this.atLeast(answer.value.fetchedAt) })
         // A status read can reveal a cached release. Let the worker compare it with disk.
         const update = answer.value.update
         if (installState && !installBusy && update.latest && update.latest !== installState.update.latest) await this.loadInstall(false)
@@ -538,7 +543,7 @@ export class App {
     this.set({ historyBusy: true, historyError: null })
     try {
       const answer = await this.request('history.read', undefined, 90_000)
-      this.set({ history: answer, ...(answer.entries.some((entry) => entry.key === this.state.workerFocus) ? {} : { workerFocus: null }) })
+      this.set({ history: answer, now: this.atLeast(answer.fetchedAt), ...(answer.entries.some((entry) => entry.key === this.state.workerFocus) ? {} : { workerFocus: null }) })
     } catch (error) {
       this.set({ historyError: failure(error) })
     } finally {
@@ -554,7 +559,7 @@ export class App {
     const shown = () => this.state.modelAxis === axis
     try {
       const answer = await this.request('models.read', { axis }, 60_000)
-      if (answer.ok) this.set({ rankings: { ...this.state.rankings, [axis]: answer.value } })
+      if (answer.ok) this.set({ rankings: { ...this.state.rankings, [axis]: answer.value }, now: this.atLeast(answer.value.fetchedAt) })
       else if (shown()) this.set({ rankingError: answer.error })
     } catch (error) {
       if (shown()) this.set({ rankingError: failure(error) })
