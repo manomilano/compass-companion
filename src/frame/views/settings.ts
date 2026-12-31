@@ -6,7 +6,7 @@ import { TIERS, type SettingsSnapshot, type Tier } from '../../shared/types.ts'
 import { BLOCKED, PENDING, type App } from '../app.ts'
 import { shortReason } from '../format.ts'
 import { h, type VNode } from '../vnode.ts'
-import { actions, busy, button, callout, checkbox, disclosure, failureNote, muted, relative, sectionLabel, select, skeleton, unread } from './parts.ts'
+import { actions, busy, button, callout, checkbox, disclosure, failureNote, muted, relative, select, skeleton, unread } from './parts.ts'
 
 const AUTOMATIC = '__automatic__'
 const BEST = '__best__'
@@ -24,17 +24,23 @@ function agents(app: App, base: SettingsSnapshot, values: SettingsDraft): VNode 
   }
   const rows = [...base.agentRows].sort((a, b) => distance(a.verdict) - distance(b.verdict))
   const waiting = rows.some((row) => reason(row.verdict) !== null && values.agents[row.id] !== false)
-  return h(
-    'section',
-    { class: 'card' },
-    sectionLabel('Which agents can take work?'),
-    muted(values.agentsReset ? 'Will follow the agents enabled in Orca.' : 'Switch off any agent you want OrcaCompass to skip.'),
-    h(
-      'div',
-      { class: 'agent-options' },
-      rows.map((row) => checkbox(row.id, values.agents[row.id] !== false, (on) => app.editDraft((current) => ({ ...current, agentsReset: false, agents: { ...current.agents, [row.id]: on } })), { switch: true, note: reason(row.verdict) }))
-    ),
-    waiting ? muted('An agent that is switched on but not signed in or not installed takes no work until that is fixed.') : null
+  const on = rows.filter((row) => values.agents[row.id] !== false).length
+  // Closed like the other questions: the title already says how many agents are switched on.
+  return disclosure(
+    app,
+    'settings.agents',
+    'Which agents can take work?',
+    () => [
+      muted(values.agentsReset ? 'Will follow the agents enabled in Orca.' : 'Switch off any agent you want OrcaCompass to skip.'),
+      h(
+        'div',
+        { class: 'agent-options' },
+        rows.map((row) => checkbox(row.id, values.agents[row.id] !== false, (on) => app.editDraft((current) => ({ ...current, agentsReset: false, agents: { ...current.agents, [row.id]: on } })), { switch: true, note: reason(row.verdict) }))
+      ),
+      waiting ? muted('An agent that is switched on but not signed in or not installed takes no work until that is fixed.') : null
+    ],
+    false,
+    on ? { text: `${on} of ${rows.length}`, tone: 'set' } : { text: 'None', tone: 'quiet' }
   )
 }
 

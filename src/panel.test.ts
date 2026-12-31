@@ -752,6 +752,7 @@ test('every agent keeps its switch, with the reason it cannot take work beside i
   )
   snapshot.values.agents = { ...snapshot.values.agents, absent: true, 'signed-out': true, skipped: false }
   const panel = await open({ tab: 'setup', requests: { 'settings.read': ok(snapshot) } })
+  await panel.press(/^Which agents can take work\?/)
   const switches = (): VNode[] => walk(panel.tree()).filter((node) => node.tag === 'label' && typeof node.props.class === 'string' && node.props.class.includes('switch'))
   // Working agents first, then the Agents tab's order for the rest.
   assert.deepEqual(switches().map((node) => walk(node).filter((part) => part.tag === 'span' || part.tag === 'small').map((part) => textOf(part)).join(' | ')), ['skipped', 'example-agent', 'sample-coder', 'signed-out | Not signed in', 'absent | Not installed'])
@@ -773,13 +774,15 @@ test('every agent keeps its switch, with the reason it cannot take work beside i
 test('Setup: one page holds what is installed and the settings, and a missing CLI shows no settings', async () => {
   const panel = await open({ tab: 'setup' })
   assert.ok(panel.sees(/Shared by all projects/))
-  assert.ok(panel.sees('Which agents can take work?'))
+  // Every settings section starts closed, with its answer on the row.
+  assert.ok(panel.button('Which agents can take work? 2 of 2'))
+  assert.ok(!walk(panel.tree()).some((node) => node.tag === 'label' && /\bswitch\b/.test(String(node.props.class))))
   assert.ok(panel.button(/^Is OrcaCompass installed correctly\?/))
   assert.equal(panel.inputs('settings.read').length, 1)
   const clean = await open({ requests: { 'install.state': cleanInstall() } })
   assert.equal(clean.app.state.tab, 'setup')
   assert.ok(clean.button('Install CLI'))
-  assert.ok(!clean.sees('Which agents can take work?'))
+  assert.equal(clean.button(/^Which agents can take work\?/), null)
   assert.deepEqual(clean.inputs('settings.read'), [])
 })
 
@@ -806,6 +809,7 @@ test('the one Refresh reads the open tab again, and leaves unsaved settings alon
   assert.equal(asked('settings.read'), 2)
   assert.equal(asked('install.state'), installs + 1)
   // With an unsaved draft a reload would drop it, so Refresh then reads only what is installed.
+  await panel.press(/^Which agents can take work\?/)
   await panel.toggle('sample-coder')
   await panel.press('Refresh')
   assert.equal(asked('settings.read'), 2)
@@ -836,6 +840,7 @@ test('Settings: an edit is a draft; Discard drops it and Save sends it with the 
   const saved = settingsSnapshot({ fingerprint: 'sample-fingerprint-2', values: { ...settingsSnapshot().values, agents: { 'example-agent': true, 'sample-coder': false } } })
   const panel = await open({ tab: 'setup', requests: { 'settings.read': ok(settingsSnapshot()), 'settings.save': ok({ snapshot: saved, notes: ['Routing preferences saved.'] }) } })
   assert.ok(!panel.sees(/not applied yet/))
+  await panel.press(/^Which agents can take work\?/)
   await panel.toggle('sample-coder')
   assert.ok(panel.sees('1 change not applied yet'))
   assert.ok(!panel.names().includes('settings.save'), 'editing saves nothing')
@@ -869,6 +874,7 @@ test('Settings: a change made outside the panel shows up with no button pressed'
   // Nothing changed: the look costs one small request and reads nothing again.
   await look()
   assert.equal(reads(), 1)
+  await panel.press(/^Which agents can take work\?/)
   assert.equal(panel.checked('sample-coder'), true)
 
   // A panel out of view does not look at all.
@@ -891,6 +897,7 @@ test('Settings: an edit in progress is not thrown away by a change made outside'
   const outside = settingsSnapshot({ fingerprint: 'sample-fingerprint-2', values: { ...settingsSnapshot().values, preferRiskLimit: 70 } })
   let onDisk = settingsSnapshot()
   const panel = await open({ tab: 'setup', requests: { 'settings.read': () => ok(onDisk), 'settings.mark': () => ({ mark: onDisk.fingerprint }) } })
+  await panel.press(/^Which agents can take work\?/)
   await panel.toggle('sample-coder')
   onDisk = outside
   await panel.app.watchSettings(true)
@@ -931,6 +938,7 @@ test('Settings: the Agents tab follows a change made outside, and the panel’s 
   // Saving from the panel changes the file too; that is not treated as someone else’s change.
   mark = 'sample-fingerprint-1'
   await panel.press('Setup')
+  await panel.press(/^Which agents can take work\?/)
   await panel.toggle('sample-coder')
   await panel.press('Save')
   const reads = asked('settings.read')
@@ -947,6 +955,8 @@ test('Settings: an unsaved edit stays in view on every tab until it is saved or 
   const bar = () => walk(panel.tree()).find((node) => node.tag === 'footer')
   assert.equal(bar(), undefined)
   assert.equal(setupTab().props['aria-label'], undefined)
+
+  await panel.press(/^Which agents can take work\?/)
 
   await panel.toggle('sample-coder')
   assert.match(textOf(bar()!), /1 change not applied yet/)
@@ -971,6 +981,7 @@ test('Settings: an unsaved edit stays in view on every tab until it is saved or 
 
 test('Settings: Preview effect asks OrcaCompass and changes nothing', async () => {
   const panel = await open({ tab: 'setup', requests: { 'settings.read': ok(settingsSnapshot()), 'settings.preview': ok(settingsPreview()) } })
+  await panel.press(/^Which agents can take work\?/)
   await panel.toggle('sample-coder')
   // What changed, and its preview, open from the bar that holds Save.
   await panel.press(/change not applied yet/)
@@ -1090,6 +1101,7 @@ test('Settings: a change made outside the panel is reported and the draft is kep
       'settings.save': { ok: false as const, error: { code: 'changed_externally' as const, message: 'The settings changed outside this panel since you started editing. Nothing was saved.' } }
     }
   })
+  await panel.press(/^Which agents can take work\?/)
   await panel.toggle('sample-coder')
   await panel.press('Save')
   assert.ok(panel.sees(/changed outside this panel/))
