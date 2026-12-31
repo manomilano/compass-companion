@@ -196,17 +196,17 @@ export function pendingBar(app: App): VNode | null {
 /**
  * Checking for releases is on or off, so it is a switch. Unattended updates get a switch of their
  * own only while they are on: this panel can turn them off, and never turns them on.
+ * The switch comes first, right under the question, and what it does is written under it.
  */
 function releaseChecks(app: App, unattended: boolean, mode: string): (VNode | null)[] {
   const set = (next: string) => app.editDraft((current) => ({ ...current, updateMode: next }))
+  const checking = mode === 'off' ? 'The CLI does not look for new releases.' : unattended ? 'The CLI looks for a new release.' : 'The CLI tells you when there is a new release. It installs nothing by itself.'
   return [
-    muted(mode === 'auto' ? 'About once a day the CLI checks for a new release and installs it by itself.' : 'About once a day the CLI checks for a new release and tells you. It installs nothing by itself.'),
     // Switching back on returns to what is saved, so the change is undone rather than replaced.
-    checkbox('Check about once a day', mode !== 'off', (on) => set(on ? (unattended ? 'auto' : 'notify') : 'off'), { switch: true }),
-    unattended ? checkbox('Install new releases unattended', mode === 'auto', (on) => set(on ? 'auto' : 'notify'), { switch: true, disabled: mode === 'off' }) : null,
+    checkbox('Check about once a day', mode !== 'off', (on) => set(on ? (unattended ? 'auto' : 'notify') : 'off'), { switch: true, detail: checking }),
     unattended
-      ? muted('Once this is switched off and saved, only a terminal can turn it on again.')
-      : h('p', { class: 'muted' }, 'To have releases install by themselves, run ', h('code', { class: 'nowrap' }, 'orcacompass auto-update enable'), ' in a terminal.')
+      ? checkbox('Install new releases unattended', mode === 'auto', (on) => set(on ? 'auto' : 'notify'), { switch: true, disabled: mode === 'off', detail: 'A new release installs by itself. Once this is switched off and saved, only a terminal can turn it on again.' })
+      : h('p', { class: 'muted aside' }, 'To have releases install by themselves, run ', h('code', { class: 'nowrap' }, 'orcacompass auto-update enable'), ' in a terminal.')
   ]
 }
 
@@ -247,8 +247,11 @@ export function settingsSections(app: App): VNode {
     blockedModels(app, base, values),
     // Each choice sits under the question it answers, with the answer in the title.
     disclosure(app, 'settings.unknownUsage', 'Use accounts with unknown usage?', () => [
-      muted('Some accounts report no usage to Orca, for example a pay-as-you-go account, so OrcaCompass cannot tell how full they are. It skips them unless you allow them here. They may charge per use.'),
-      checkbox('Allow accounts without quota data', values.noQuota === true, (on) => app.editDraft((current) => ({ ...current, noQuota: on })), { switch: true, disabled: values.noQuota === null })
+      checkbox('Allow accounts without quota data', values.noQuota === true, (on) => app.editDraft((current) => ({ ...current, noQuota: on })), {
+        switch: true,
+        disabled: values.noQuota === null,
+        detail: 'Some accounts report no usage to Orca, for example a pay-as-you-go account, so OrcaCompass cannot tell how full they are. It skips them unless you allow them here. They may charge per use.'
+      })
     ], false, values.noQuota ? { text: 'Yes', tone: 'caution' } : { text: values.noQuota === null ? 'Unknown' : 'No', tone: 'quiet' }),
     values.updateMode === null
       ? null

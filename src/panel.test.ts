@@ -978,11 +978,21 @@ test('Settings: checking for releases is a switch, and unattended updates are ne
   assert.equal(panel.checked('Check about once a day'), true)
   assert.ok(panel.sees(/It installs nothing by itself/))
   assert.ok(panel.sees('orcacompass auto-update enable'))
+  // The switch comes straight after the question; what it does is written under it, not before it.
+  const body = walk(panel.tree()).find((node) => node.tag === 'div' && /disclosure-body/.test(String(node.props?.class ?? '')) && /Check about once a day/.test(textOf(node)))
+  assert.ok(body)
+  const first = walk(body).find((node) => node.tag === 'label' || node.tag === 'p')
+  assert.equal(first?.tag, 'label')
+  const toggle = walk(body).find((node) => node.tag === 'input')
+  const detail = walk(body).find((node) => node.tag === 'p' && /installs nothing/.test(textOf(node)))
+  assert.ok(detail?.props?.id)
+  assert.equal(toggle?.props?.['aria-describedby'], detail.props.id)
   assert.ok(!walk(panel.tree()).some((node) => node.tag === 'label' && /unattended/.test(textOf(node))))
 
   await panel.toggle('Check about once a day')
   assert.equal(panel.app.state.draft?.updateMode, 'off')
   assert.ok(panel.button('Check for new releases? Off'))
+  assert.ok(panel.sees('The CLI does not look for new releases.'))
   assert.ok(panel.sees('1 change not applied yet'))
   await panel.toggle('Check about once a day')
   assert.equal(panel.app.state.draft?.updateMode, 'notify')
@@ -996,7 +1006,7 @@ test('Settings: unattended updates that are on can be switched off, and back bef
   await panel.press('Check for new releases? Auto-install')
   assert.equal(panel.checked('Check about once a day'), true)
   assert.equal(panel.checked('Install new releases unattended'), true)
-  assert.ok(panel.sees(/installs it by itself/))
+  assert.ok(panel.sees(/A new release installs by itself/))
   // The terminal command turns them on; there is nothing to turn on while they already are.
   assert.ok(!panel.sees('orcacompass auto-update enable'))
 

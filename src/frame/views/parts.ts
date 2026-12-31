@@ -191,14 +191,20 @@ export function table(options: TableOptions): VNode {
   )
 }
 
-export function checkbox(label: string, checked: boolean, onChange: (checked: boolean) => void, options: { disabled?: boolean; switch?: boolean; note?: string | null } = {}): VNode {
-  return h(
+/**
+ * `note` sits beside the label. `detail` is a sentence under the control that says what it does:
+ * it describes the control without becoming part of its name.
+ */
+export function checkbox(label: string, checked: boolean, onChange: (checked: boolean) => void, options: { disabled?: boolean; switch?: boolean; note?: string | null; detail?: string | null } = {}): VNode {
+  const about = options.detail ? `about-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}` : undefined
+  const control = h(
     'label',
     { class: `check${options.switch ? ' switch' : ''}${options.disabled ? ' check-off' : ''}` },
-    h('input', { type: 'checkbox', role: options.switch ? 'switch' : undefined, checked, disabled: options.disabled === true, onchange: (event: Event) => onChange((event.target as HTMLInputElement).checked) }),
+    h('input', { type: 'checkbox', role: options.switch ? 'switch' : undefined, checked, disabled: options.disabled === true, 'aria-describedby': about, onchange: (event: Event) => onChange((event.target as HTMLInputElement).checked) }),
     h('span', null, label),
     options.note ? h('small', { class: 'check-note' }, options.note) : null
   )
+  return options.detail ? h('div', { class: 'check-group' }, control, h('p', { id: about, class: 'check-detail' }, options.detail)) : control
 }
 
 export function select(label: string, value: string, choices: { value: string; label: string; disabled?: boolean }[], onChange: (value: string) => void, options: { hideLabel?: boolean } = {}): VNode {

@@ -257,6 +257,10 @@ select, input[type=text], input[type=search] { width: 100%; background: var(--bg
 .agent-options .switch { justify-content: space-between; padding: 7px 0; font-size: 13px; }
 .agent-options .switch + .switch { border-top: 1px solid var(--line); }
 .check-note { font-size: 12px; color: var(--muted); }
+.check-group { display: grid; gap: 1px; }
+.check-group .check { font-size: 13px; font-weight: 480; }
+.check-detail { margin: 0; padding-right: 44px; font-size: 12px; color: var(--muted); }
+.check-group + .check-group, .check-group + .aside { margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--line); }
 .kv-caption { font-size: 12px; color: var(--muted); margin-bottom: -4px; }
 .kv dt[title] { cursor: help; }
 .switch input { appearance: none; width: 30px; height: 17px; border-radius: 12px; background: var(--muted); order: 1; margin-left: auto; }
