@@ -1,6 +1,5 @@
 // Renders the listing artwork (art/*.html) to assets/*.png with a Chrome or Edge already on this
-// computer. Run by hand when the artwork changes: `npm run art`. The fonts come from the two
-// @fontsource development dependencies; nothing here is part of the built plugin except the PNGs.
+// computer. Run by hand when the artwork changes: `npm run art`. Nothing here is part of the built plugin except the PNGs.
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
