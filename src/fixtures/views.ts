@@ -299,6 +299,7 @@ export function overview(): Overview {
     placements: { builtAt: NOW - 3_600_000, version: '1' },
     orcaAgents: { known: true, disabled: [] },
     thresholds: { caution: 70, high: 90 },
+    priority: ['sample-coder', 'example-agent'],
     agents: [
       agent('example-agent'),
       agent('sample-coder', { usage: { status: 'ok', updatedAt: NOW - 120_000, retained: false, error: null, pools: [pool({ name: 'session', reported: 0, effective: 0, remaining: 100 })] } }),
@@ -325,6 +326,8 @@ export function workerEntry(patch: Partial<WorkerEntry> = {}): WorkerEntry {
     request: 'Add a sample export button',
     requestDetail: 'Synthetic task text: add an export button to the sample toolbar and cover it with a test.',
     from: 'sample-project',
+    workspace: 'export-button',
+    startedBy: 'sample-planner',
     location: '~/sample-code/sample-project',
     host: null,
     run: 'Ship the sample export feature',
@@ -350,6 +353,8 @@ export function history(patch: Partial<WorkerHistory> = {}): WorkerHistory {
         request: 'Review the sample parser',
         requestDetail: 'Synthetic task text: read the sample parser and list what could go wrong.',
         from: 'sample-library',
+        workspace: 'parser-review',
+        startedBy: null,
         location: '~/sample-code/sample-library',
         run: 'Harden the sample library',
         outcome: 'succeeded',
@@ -357,7 +362,7 @@ export function history(patch: Partial<WorkerHistory> = {}): WorkerHistory {
         taskEndedAt: NOW - 7_000_000,
         route: null
       }),
-      workerEntry({ key: 'dsp_sample0003', dispatchId: 'dsp_sample0003', request: null, requestDetail: null, from: null, location: null, run: null, outcome: 'failed', taskCreatedAt: null, taskEndedAt: null, route: null })
+      workerEntry({ key: 'dsp_sample0003', dispatchId: 'dsp_sample0003', request: null, requestDetail: null, from: null, workspace: null, startedBy: null, location: null, run: null, outcome: 'failed', taskCreatedAt: null, taskEndedAt: null, route: null })
     ],
     note: null,
     more: true,

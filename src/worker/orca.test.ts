@@ -6,20 +6,20 @@ import { createFakeSystem, exit, json, type FakeReply, type FakeSystem } from '.
 import type { ReservationView } from '../shared/types.ts'
 import { HISTORY_ROWS, MAX_RUNS, ORCA_COMMANDS, OrcaWorkers } from './orca.ts'
 import { createRedactor } from './redact.ts'
-import type { KnownWorkspace } from './workspace.ts'
+import type { Directory } from './workspace.ts'
 
 const WORKERS = `orca ${ORCA_COMMANDS.workers.join(' ')}`
 const RUNS = `orca ${ORCA_COMMANDS.runs.join(' ')}`
 const tasksOf = (runId: string) => `orca ${ORCA_COMMANDS.tasks(runId).join(' ')}`
 const AT = Date.parse('2026-01-01T10:00:00Z')
 
-function setup(): { fake: FakeSystem; workers: OrcaWorkers; project: string; known: KnownWorkspace[] } {
+function setup(): { fake: FakeSystem; workers: OrcaWorkers; project: string; known: Directory } {
   const fake = createFakeSystem()
   const bin = join(fake.home, 'synthetic-orca-bin')
   fake.placeTool(bin, 'orca')
   fake.addPathDir(bin)
   const project = join(fake.home, 'synthetic-projects', 'sample-project')
-  const known: KnownWorkspace[] = []
+  const known: Directory = { workspaces: [], projects: [] }
   return { fake, workers: new OrcaWorkers(fake.sys, createRedactor(fake.home), async () => known), project, known }
 }
 
@@ -87,8 +87,7 @@ test('every command is a fixed listing: nothing that starts, stops or changes a 
 
 test('each worker gets its workspace, its request and its Run from Orca, and its route from OrcaCompass', async () => {
   const { fake, workers, project, known } = setup()
-  // Orca lists the workspace under another id: the folder is what matches.
-  known.push({ id: 'sample-project-id::other', name: 'Sample project', path: project })
+  known.workspaces.push({ id: `sample-project-id::${project}`, name: 'worker-branch', project: 'Sample project', path: project, hostId: 'local' })
   script(fake, [workerRow(1, { state: 'running', workspace: `sample-project-id::${project}` }), workerRow(2)])
   const history = await workers.history([route()])
 
@@ -98,10 +97,11 @@ test('each worker gets its workspace, its request and its Run from Orca, and its
     history.entries.map((entry) => [entry.key, entry.request, entry.from, entry.outcome, entry.route?.id ?? null]),
     [
       ['dsp_sample0001', 'Synthetic task 1', 'Sample project', 'running', 'reservation-1'],
-      ['dsp_sample0002', 'Synthetic task 2', 'sample-library', 'succeeded', null]
+      ['dsp_sample0002', 'Synthetic task 2', null, 'succeeded', null]
     ]
   )
   const first = history.entries[0]!
+  assert.equal(first.workspace, 'worker-branch')
   assert.equal(first.run, 'Ship the sample export feature')
   assert.equal(first.location, project)
   assert.equal(first.host, null)
@@ -115,11 +115,11 @@ test('each worker gets its workspace, its request and its Run from Orca, and its
   assert.deepEqual(fake.unscripted, [])
 })
 
-test('a workspace Orca does not list is named by its folder, and another host is said', async () => {
+test('a workspace Orca does not list keeps its project unknown, and another host is said', async () => {
   const { fake, workers } = setup()
   script(fake, [workerRow(1, { workspace: 'sample-project-id::C:\\synthetic\\Sample Repo\\', host: { kind: 'ssh', id: 'sample-host' } }), workerRow(2, { workspace: 'no-separator-here' })])
   const [first, second] = (await workers.history([])).entries
-  assert.equal(first!.from, 'Sample Repo')
+  assert.equal(first!.from, null)
   assert.equal(first!.host, 'sample-host')
   assert.equal(second!.from, null, 'an id without a folder gives no name rather than a guess')
   assert.equal(second!.location, null)
@@ -172,7 +172,7 @@ test('without Orca the routes are listed alone, with the reason', async () => {
 
 test('when Orca’s command line is not there, nothing is started', async () => {
   const fake = createFakeSystem()
-  const workers = new OrcaWorkers(fake.sys, createRedactor(fake.home), async () => [])
+  const workers = new OrcaWorkers(fake.sys, createRedactor(fake.home), async () => ({ workspaces: [], projects: [] }))
   const history = await workers.history([])
   assert.deepEqual(history.entries, [])
   assert.match(history.note!, /command line was not found/)
@@ -240,4 +240,20 @@ test('a worker’s model is asked by id only, and a strange id is refused before
     assert.equal(refused.error.code, 'invalid_input')
   }
   assert.deepEqual(fake.calls, [])
+})
+
+test('registered projects survive a removed worktree and a unique parent identifies the calling agent', async () => {
+  const { fake, workers, known } = setup()
+  known.projects.push({ id: 'sample-project-id', name: 'Sample tools' })
+  const parent = workerRow(1)
+  const child = workerRow(2)
+  script(fake, [
+    { ...parent, projection: { ...parent.projection, provider: { id: 'sample-planner' } } },
+    { ...child, projection: { ...child.projection, parent: { taskId: parent.taskId } } }
+  ])
+  const entries = (await workers.history([])).entries
+  assert.equal(entries[1]!.from, 'Sample tools')
+  assert.equal(entries[1]!.workspace, null)
+  assert.equal(entries[1]!.startedBy, 'sample-planner')
+  assert.equal(entries[0]!.startedBy, null)
 })

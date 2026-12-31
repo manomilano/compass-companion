@@ -236,8 +236,10 @@ export interface WorkerEntry {
   request: string | null
   /** The start of the task's own text. */
   requestDetail: string | null
-  /** The name of the workspace the worker ran in. */
+  /** The project Orca associates with this workspace. */
   from: string | null
+  workspace: string | null
+  startedBy: string | null
   /** That workspace's folder, with the home folder shown as `~`. */
   location: string | null
   /** Set when the worker ran on another host. */
@@ -297,6 +299,8 @@ export interface Overview {
   orcaAgents: { known: boolean | null; disabled: string[] } | null
   thresholds: { caution: number | null; high: number | null }
   agents: AgentView[]
+  /** First appearance in OrcaCompass’s ordered quota buckets. */
+  priority: string[]
   tiers: TierPick[]
   reservations: ReservationView[]
   banned: number | null

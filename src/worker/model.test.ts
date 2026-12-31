@@ -44,6 +44,7 @@ test('an empty status document is an overview with every fact unknown', () => {
     orcaAgents: null,
     thresholds: { caution: null, high: null },
     agents: [],
+    priority: [],
     tiers: [],
     reservations: [],
     banned: null,

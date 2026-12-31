@@ -8,7 +8,7 @@ import { findOnPath } from './discover.ts'
 import { displayCommand } from './exec.ts'
 import { list, num, rec, str } from './model.ts'
 import type { System } from './system.ts'
-import type { KnownWorkspace } from './workspace.ts'
+import type { Directory } from './workspace.ts'
 
 /** How many of Orca's newest workers the history lists. */
 export const HISTORY_ROWS = 40
@@ -35,6 +35,9 @@ interface OrcaWorker {
   outcome: string | null
   workspaceId: string | null
   host: string | null
+  parentTask: string | null
+  provider: string | null
+  coordinator: string | null
 }
 
 interface TaskFacts {
@@ -84,6 +87,9 @@ function workerRow(value: unknown): OrcaWorker | null {
     taskId: str(r.taskId) ?? str(projection?.taskId),
     runId: runId && ID.test(runId) ? runId : null,
     outcome: str(r.workerState) ?? str(r.state) ?? str(projection?.outcome),
+    parentTask: str(rec(projection?.parent)?.taskId),
+    provider: str(rec(projection?.provider)?.id),
+    coordinator: line(str(r.coordinatedFrom), 80),
     workspaceId: str(rec(projection?.workspace)?.id) ?? str(r.workspace),
     host: hostKind === null || hostKind === 'local' ? null : (str(host?.id) ?? hostKind)
   }
@@ -104,22 +110,19 @@ function taskRow(value: unknown): [string, TaskFacts] | null {
   ]
 }
 
-function samePath(a: string, b: string): boolean {
-  const form = (path: string) => {
-    const slashed = path.replace(/\\/g, '/').replace(/\/+$/, '')
-    return /^[A-Za-z]:/.test(slashed) ? slashed.toLowerCase() : slashed
+/** The documented worktree id is <repo id>::<path>. A folder name is never a project. */
+function place(workspaceId: string | null, known: Directory) {
+  const cut = workspaceId?.indexOf('::') ?? -1
+  const matches = known.workspaces.filter((item) => item.id === workspaceId)
+  const match = matches.length === 1 ? matches[0] : undefined
+  const projectId = str(match?.projectId) ?? (cut > 0 ? workspaceId!.slice(0, cut) : null)
+  const projects = known.projects.filter((item) => item.id === projectId)
+  const project = str(match?.project) ?? (projects.length === 1 ? projects[0]!.name : null)
+  return {
+    from: line(project, 100),
+    workspace: line(match?.name ?? null, 100),
+    location: match?.path ?? (cut > 0 ? workspaceId!.slice(cut + 2) : null)
   }
-  return form(a) === form(b)
-}
-
-/** A workspace id reads `<project id>::<folder>`; the name is Orca's own when it lists one. */
-function place(workspaceId: string | null, known: readonly KnownWorkspace[]): { from: string | null; location: string | null } {
-  if (!workspaceId) return { from: null, location: null }
-  const cut = workspaceId.indexOf('::')
-  const path = cut >= 0 ? workspaceId.slice(cut + 2) : null
-  const match = known.find((item) => item.id === workspaceId) ?? (path ? known.find((item) => samePath(item.path, path)) : undefined)
-  const folder = path ? (path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? null) : null
-  return { from: line(match?.name ?? folder, 80), location: path }
 }
 
 function routedOnly(route: ReservationView): WorkerEntry {
@@ -129,6 +132,8 @@ function routedOnly(route: ReservationView): WorkerEntry {
     request: null,
     requestDetail: null,
     from: null,
+    workspace: null,
+    startedBy: null,
     location: null,
     host: null,
     run: null,
@@ -142,9 +147,9 @@ function routedOnly(route: ReservationView): WorkerEntry {
 export class OrcaWorkers {
   private readonly sys: System
   private readonly redact: (text: string) => string
-  private readonly workspaces: () => Promise<KnownWorkspace[]>
+  private readonly workspaces: () => Promise<Directory>
 
-  constructor(sys: System, redact: (text: string) => string, workspaces: () => Promise<KnownWorkspace[]>) {
+  constructor(sys: System, redact: (text: string) => string, workspaces: () => Promise<Directory>) {
     this.sys = sys
     this.redact = redact
     this.workspaces = workspaces
@@ -226,6 +231,7 @@ export class OrcaWorkers {
     const seen = new Set<string>()
     const entries: WorkerEntry[] = rows.map((row) => {
       seen.add(row.dispatchId)
+      const parents = row.parentTask ? rows.filter((other) => other.taskId === row.parentTask && other.runId === row.runId) : []
       const task = row.taskId ? tasks.get(row.taskId) : undefined
       return {
         key: row.dispatchId,
@@ -234,6 +240,7 @@ export class OrcaWorkers {
         requestDetail: task?.detail ?? null,
         ...place(row.workspaceId, known),
         host: row.host,
+        startedBy: row.coordinator ?? (parents.length === 1 ? parents[0]!.provider : null),
         run: row.runId ? (objectives.get(row.runId) ?? null) : null,
         outcome: row.outcome,
         taskCreatedAt: task?.createdAt ?? null,

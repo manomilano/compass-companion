@@ -148,6 +148,12 @@ function reservation(value: unknown): ReservationView | null {
   }
 }
 
+/** Only the top-level list covers all agents. quota.buckets describes the pick alone. */
+export function bucketOrder(value: unknown): string[] {
+  const ids = list(rec(value)?.buckets).map((bucket) => str(rec(bucket)?.agent))
+  return [...new Set(ids.filter((id): id is string => !!id))]
+}
+
 export function overview(value: unknown, fetchedAt: number): Overview | null {
   const r = rec(value)
   if (!r) return null
@@ -169,6 +175,7 @@ export function overview(value: unknown, fetchedAt: number): Overview | null {
     placements: placements ? { builtAt: num(placements.builtAt), version: str(placements.version) } : null,
     orcaAgents: orcaAgents ? { known: bool(orcaAgents.known), disabled: strings(orcaAgents.disabled) } : null,
     thresholds: { caution: num(thresholds?.cautionPercent), high: num(thresholds?.highPercent) },
+    priority: bucketOrder(r),
     agents: list(r.agents)
       .map(agent)
       .filter((item): item is AgentView => item !== null),

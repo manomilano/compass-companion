@@ -23,7 +23,7 @@ export interface FakeCall {
   packageDir: string | null
   cwd: string | undefined
   input: string | undefined
-  env: { ORCACOMPASS_UPDATE: string | undefined; DISABLE_TELEMETRY: string | undefined; DO_NOT_TRACK: string | undefined }
+  env: { NODE_OPTIONS: string | undefined; ORCACOMPASS_UPDATE: string | undefined; DISABLE_TELEMETRY: string | undefined; DO_NOT_TRACK: string | undefined }
   timeoutMs: number | undefined
 }
 
@@ -234,6 +234,7 @@ export function createFakeSystem(options: FakeSystemOptions = {}): FakeSystem {
       cwd: runOptions.cwd,
       input: runOptions.input,
       env: {
+        NODE_OPTIONS: runOptions.env?.NODE_OPTIONS,
         ORCACOMPASS_UPDATE: runOptions.env?.ORCACOMPASS_UPDATE,
         DISABLE_TELEMETRY: runOptions.env?.DISABLE_TELEMETRY,
         DO_NOT_TRACK: runOptions.env?.DO_NOT_TRACK

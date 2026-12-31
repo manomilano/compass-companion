@@ -21,7 +21,7 @@ import {
 } from '../shared/types.ts'
 import { CLI_NAME, cliTarget, discoverCli, type CliTarget } from './discover.ts'
 import { displayCommand } from './exec.ts'
-import { overview, rec, routePreview, settingsSnapshot, str, tierPicks, updateInfo, bool } from './model.ts'
+import { bucketOrder, overview, rec, routePreview, settingsSnapshot, str, tierPicks, updateInfo, bool } from './model.ts'
 import { briefError } from './redact.ts'
 import type { System } from './system.ts'
 
@@ -111,7 +111,13 @@ export class Compass {
     if (!target) return fail('not_installed', 'OrcaCompass is not installed on this computer.', { command })
     // The panel's own reads never start OrcaCompass's daily registry lookup: only the explicit
     // Check for updates does. The variable can only turn checks off, never on.
-    const env = options.allowUpdateCheck ? this.sys.env : { ...this.sys.env, ORCACOMPASS_UPDATE: 'off' }
+    const env = { ...this.sys.env }
+    if (!options.allowUpdateCheck) env.ORCACOMPASS_UPDATE = 'off'
+    // Status and dry runs may fetch evidence on a cache miss even with release checks off.
+    // Disable Node's fetch in these child processes only, so the CLI uses its offline fallback.
+    if (args[0] === 'status' || args[0] === 'route') {
+      env.NODE_OPTIONS = [env.NODE_OPTIONS, '--import=data:text/javascript,globalThis.fetch=undefined'].filter(Boolean).join(' ')
+    }
     const result = await this.sys.run(target.file, [...target.prefix, ...args], {
       env,
       cwd: this.sys.home,
@@ -162,10 +168,16 @@ export class Compass {
 
   async overview(signal?: AbortSignal): Promise<Result<Overview>> {
     if (!(await this.capabilities(signal)).status) return this.resolve() ? this.unsupported('status as JSON') : fail('not_installed', 'OrcaCompass is not installed on this computer.')
-    const status = await this.json(READ_COMMANDS.status, { signal, timeoutMs: 90_000 })
+    const status = await this.json(READ_COMMANDS.status, { signal, timeoutMs: 75_000 })
     if (!status.ok) return status
     const view = overview(status.value, this.sys.now())
     if (!view) return fail('invalid_json', 'OrcaCompass answered status with an unexpected document.')
+    // Older releases expose the ordered buckets on a dry run only. A failed preview
+    // must not hide an otherwise usable status or leave a slow read past the panel timeout.
+    if (!view.priority.length && (await this.capabilities(signal)).routeDryRun && !signal?.aborted) {
+      const order = await this.json(routeArgs({ tier: 'daily' })!, { signal, timeoutMs: 12_000 })
+      if (order.ok) view.priority = bucketOrder(order.value)
+    }
     // The mode in the status reflects this process's off switch; report the saved one instead.
     view.update = await this.mergeConfiguredMode(view.update, signal)
     this.lastUpdate = view.update

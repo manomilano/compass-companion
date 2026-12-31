@@ -588,3 +588,30 @@ test('a preview names what was asked, in words', async () => {
   assert.equal(needs.value.requested, 'coding top, agentic min, reasoning mid')
   assert.deepEqual(fake.calls.at(-1)!.args, ['route', '--need', 'coding=top,agentic=min,reasoning=mid', '--dry-run', '--json'])
 })
+
+test('priority uses first bucket appearances, never the selected route’s own windows or local scores', async () => {
+  const { fake, compass } = setup()
+  fake.on('cli', 'status --json', json(sampleStatus()))
+  fake.on('cli', 'route --tier daily --dry-run --json', json({
+    quota: { buckets: [{ agent: 'other' }] },
+    buckets: [{ agent: 'sample-coder', score: -8 }, null, { agent: 9 }, { agent: 'example-agent', score: 99 }, { agent: 'sample-coder' }]
+  }))
+  const result = await compass.overview()
+  assert.ok(result.ok)
+  assert.deepEqual(result.value.priority, ['sample-coder', 'example-agent'])
+  for (const call of fake.calls.filter((item) => /cli (status|route)/.test(item.line))) {
+    assert.equal(call.env.ORCACOMPASS_UPDATE, 'off')
+    assert.match(call.env.NODE_OPTIONS!, /globalThis.fetch=undefined/)
+  }
+  assert.deepEqual(fake.unscripted, [])
+})
+
+test('a failed priority dry run leaves the status usable', async () => {
+  const { fake, compass } = setup()
+  fake.on('cli', 'status --json', json(sampleStatus()))
+  fake.on('cli', 'route --tier daily --dry-run --json', exit(1))
+  const result = await compass.overview()
+  assert.ok(result.ok)
+  assert.deepEqual(result.value.priority, [])
+  assert.equal(result.value.agents.length, 3)
+})

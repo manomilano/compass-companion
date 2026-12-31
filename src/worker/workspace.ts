@@ -10,28 +10,31 @@ export interface ActiveWorkspace {
 }
 
 type FocusedContext = { workspaceId?: string; displayName: string } | null
-type WorkspaceList = { workspaces: { id: string; name: string; path: string; hostId: string | null }[]; truncated: boolean }
+type WorkspaceList = { workspaces: { id: string; name: string; project?: string | null; projectId?: string | null; path: string; hostId: string | null }[]; truncated: boolean }
 
-/** The two host calls this needs (`workspace:read`), narrowed so tests can stand in for them. */
+/** The host calls this needs (`workspace:read`), narrowed so tests can stand in for them. */
 export interface WorkspaceHost {
-  call(method: 'workspace.readContext' | 'workspace.list'): Promise<unknown>
+  call(method: 'workspace.readContext' | 'workspace.list' | 'project.list'): Promise<unknown>
 }
 
-export interface KnownWorkspace {
-  id: string
-  name: string
-  path: string
+export interface Directory {
+  workspaces: WorkspaceList['workspaces']
+  projects: { id: string; name: string }[]
 }
 
-/** Every workspace Orca lists, for naming where a worker ran. Empty when Orca cannot say. */
-export async function knownWorkspaces(host: WorkspaceHost): Promise<KnownWorkspace[]> {
-  try {
-    const { workspaces } = (await host.call('workspace.list')) as WorkspaceList
-    return Array.isArray(workspaces)
-      ? workspaces.filter((item) => item && typeof item.id === 'string' && typeof item.name === 'string' && typeof item.path === 'string').map(({ id, name, path }) => ({ id, name, path }))
+/** Read independently so a host without project.list still contributes workspace.project. */
+export async function knownWorkspaces(host: WorkspaceHost): Promise<Directory> {
+  const [listed, registered] = await Promise.all([
+    host.call('workspace.list').catch(() => null) as Promise<WorkspaceList | null>,
+    host.call('project.list').catch(() => null) as Promise<Pick<Directory, 'projects'> | null>
+  ])
+  return {
+    workspaces: Array.isArray(listed?.workspaces)
+      ? listed.workspaces.filter((item) => item && typeof item.id === 'string' && typeof item.name === 'string' && typeof item.path === 'string')
+      : [],
+    projects: Array.isArray(registered?.projects)
+      ? registered.projects.filter((item) => item && typeof item.id === 'string' && typeof item.name === 'string')
       : []
-  } catch {
-    return []
   }
 }
 
@@ -47,12 +50,13 @@ export async function activeWorkspace(host: WorkspaceHost): Promise<ActiveWorksp
   }
   if (!context || !context.workspaceId) return none('No workspace is focused. Open one to manage its project Skill.')
   const id = context.workspaceId
-  const name = typeof context.displayName === 'string' ? context.displayName : null
+  let name = typeof context.displayName === 'string' ? context.displayName : null
   const remote = (note: string): ActiveWorkspace => ({ info: { key: id, name, location: 'remote', note }, path: null })
   try {
     const { workspaces } = (await host.call('workspace.list')) as WorkspaceList
     const found = workspaces.find((workspace) => workspace.id === id)
     if (!found) return remote('This workspace is not listed on this computer, so its project is managed from its own terminal.')
+    if (typeof found.project === 'string' && found.project.trim()) name = found.project
     if (found.hostId !== null && found.hostId !== 'local') return remote('This workspace is on another host. Commands for its project are not run on this computer.')
     if (WSL_PATH.test(found.path)) return remote('This workspace is in WSL. Commands for its project are not run on Windows.')
     return { info: { key: id, name, location: 'local', note: null }, path: found.path }

@@ -33,6 +33,7 @@ interface Listed {
   name: string
   path: string
   hostId: string | null
+  project?: string
 }
 
 /** What Orca answers for the focused workspace, in the host API's own shape. */
@@ -180,14 +181,15 @@ test('the history joins the last status with Orca’s workers, and answers with 
   const bin = join(fake.home, 'synthetic-orca-bin')
   fake.placeTool(bin, 'orca')
   fake.addPathDir(bin)
-  const project = { id: 'ws-a', name: 'Sample project', path: homeProject(fake, 'sample-project'), hostId: null }
+  const project = { id: 'ws-a', name: 'new-worktree', project: 'Sample project', path: homeProject(fake, 'sample-project'), hostId: null }
   const envelope = (result: unknown) => json({ ok: true, result })
   fake.on('cli', 'status --json', json(sampleStatus()))
+  fake.on('cli', 'route --tier daily --dry-run --json', json(sampleRoute()))
   fake.on(
     'orca',
     ORCA_COMMANDS.workers,
     envelope({
-      workers: [{ dispatchId: 'dsp_sample0001', taskId: 'task_sample0001', runId: 'run_sample0001', workerState: 'running', projection: { host: { kind: 'local', id: 'local' }, workspace: { id: `sample-project-id::${project.path}` } } }],
+      workers: [{ dispatchId: 'dsp_sample0001', taskId: 'task_sample0001', runId: 'run_sample0001', workerState: 'running', projection: { host: { kind: 'local', id: 'local' }, workspace: { id: project.id } } }],
       scope: { source: 'all' }
     })
   )
@@ -206,6 +208,7 @@ test('the history joins the last status with Orca’s workers, and answers with 
   assert.equal(entry.route?.id, 'sample-reservation-1')
   assert.equal(entry.route?.costTier, 'economy')
   assert.equal(entry.from, 'Sample project')
+  assert.equal(entry.workspace, 'new-worktree')
   assert.equal(entry.run, 'Ship the sample export feature')
   assert.equal(entry.request, 'Ask <email> about the sample export')
   assert.ok(entry.location?.startsWith('~'))
