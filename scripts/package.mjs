@@ -1,0 +1,82 @@
+// Builds the folder Orca loads: an allowlist of runtime files copied to dist/compass-companion.
+// Orca runs TypeScript as written, so there is nothing to compile; the point of this step is
+// that only named runtime assets leave the checkout, and that the result is audited.
+import { createHash } from 'node:crypto'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { homedir, userInfo } from 'node:os'
+import { dirname, join, relative, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = dirname(dirname(fileURLToPath(import.meta.url)))
+const out = join(root, 'dist', 'compass-companion')
+
+/** Everything that ships. A file not matched here is never copied, whatever Git ignores. */
+const ROOT_FILES = ['orca-plugin.json']
+const SOURCE_DIR = 'src'
+const isRuntimeSource = (path) => /\.(ts|tsx)$/.test(path) && !/\.(test|check)\.tsx?$/.test(path) && !path.split('/').includes('fixtures')
+
+function walk(dir) {
+  const files = []
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name)
+    if (entry.isDirectory()) files.push(...walk(path))
+    else if (entry.isFile()) files.push(path)
+  }
+  return files
+}
+
+rmSync(out, { recursive: true, force: true })
+mkdirSync(out, { recursive: true })
+const shipped = []
+for (const file of ROOT_FILES) {
+  cpSync(join(root, file), join(out, file))
+  shipped.push(file)
+}
+for (const file of walk(join(root, SOURCE_DIR))) {
+  const name = relative(root, file).split(sep).join('/')
+  if (!isRuntimeSource(name)) continue
+  mkdirSync(dirname(join(out, name)), { recursive: true })
+  cpSync(file, join(out, name))
+  shipped.push(name)
+}
+
+// Audit the result itself, not the intent: what is in the folder, and what it contains.
+const problems = []
+const home = homedir()
+const user = userInfo().username
+const forbidden = [
+  { what: 'a home folder path', test: (text) => text.includes(home) || text.includes(home.replaceAll('\\', '/')) || text.includes(home.replaceAll('\\', '\\\\')) },
+  { what: 'the local user name', test: (text) => user.length >= 3 && new RegExp(`(^|[^A-Za-z0-9])${user.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^A-Za-z0-9]|$)`, 'i').test(text) },
+  { what: 'an email address', test: (text) => /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}/.test(text.replace(/orcacompass@|skills@|\$\{CLI_NAME\}@/g, '')) },
+  { what: 'a private key or token', test: (text) => /BEGIN [A-Z ]*PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|npm_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}/.test(text) }
+]
+const actual = walk(out).map((file) => relative(out, file).split(sep).join('/')).sort()
+for (const name of actual) {
+  if (!shipped.includes(name)) problems.push(`${name}: not on the allowlist`)
+  if (/\.local\.|(^|\/)\.env|\.pem$|\.key$|\.map$/.test(name)) problems.push(`${name}: a private or generated file`)
+  const text = readFileSync(join(out, name), 'utf8')
+  for (const rule of forbidden) if (rule.test(text)) problems.push(`${name}: contains ${rule.what}`)
+}
+const manifest = JSON.parse(readFileSync(join(out, 'orca-plugin.json'), 'utf8'))
+for (const referenced of [manifest.main, ...(manifest.contributes?.panels ?? []).map((panel) => panel.entry)]) {
+  if (!referenced || !existsSync(join(out, referenced))) problems.push(`${referenced}: named by the manifest but not in the build`)
+}
+const pluginVersion = /PLUGIN_VERSION = '([^']+)'/.exec(readFileSync(join(out, 'src', 'worker.ts'), 'utf8'))?.[1]
+if (pluginVersion !== manifest.version) problems.push(`worker reports version ${pluginVersion} but the manifest says ${manifest.version}`)
+
+const digest = createHash('sha256')
+let bytes = 0
+for (const name of actual) {
+  const content = readFileSync(join(out, name))
+  bytes += statSync(join(out, name)).size
+  digest.update(name).update('\0').update(content)
+}
+const report = { plugin: `${manifest.id}@${manifest.version}`, files: actual, bytes, sha256: digest.digest('hex'), problems }
+writeFileSync(join(root, 'dist', 'build-report.json'), `${JSON.stringify(report, null, 2)}\n`)
+console.log(`${report.plugin}: ${actual.length} files, ${bytes} bytes, sha256 ${report.sha256.slice(0, 16)}…`)
+for (const name of actual) console.log(`  ${name}`)
+if (problems.length) {
+  console.error(`\nBuild audit failed:\n${problems.map((problem) => `  - ${problem}`).join('\n')}`)
+  process.exit(1)
+}
+console.log('Build audit passed: only allowlisted runtime files, no private paths, names, addresses or keys.')
