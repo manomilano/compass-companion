@@ -103,12 +103,28 @@ export function costBars(tier: string | null): VNode | string {
   return h('span', { class: `cost cost-${level}`, role: 'img', 'aria-label': label, title: label }, COST_LEVELS.map((_, index) => h('i', { class: index < level ? 'on' : undefined })))
 }
 
-export function disclosure(app: App, id: string, title: string, body: () => Kids, byDefault = false): VNode {
+/**
+ * The answer a closed section already gives, shown as a pill at the end of its title. `quiet` is an
+ * answer of nothing (none, no, off), `set` one that is in force, `caution` one that can cost money.
+ */
+export interface SectionValue {
+  text: string
+  tone: 'quiet' | 'set' | 'caution'
+}
+
+export function disclosure(app: App, id: string, title: string, body: () => Kids, byDefault = false, value?: SectionValue): VNode {
   const open = app.isOpen(id, byDefault)
   return h(
     'section',
     { class: 'disclosure' },
-    h('button', { type: 'button', class: 'disclosure-toggle', 'aria-expanded': String(open), onclick: () => app.toggle(id, byDefault) }, h('span', { class: 'chevron', 'aria-hidden': 'true' }), title),
+    h(
+      'button',
+      // Read out as one name, with a space the two parts do not have between them on the page.
+      { type: 'button', class: 'disclosure-toggle', 'aria-expanded': String(open), 'aria-label': value ? `${title} ${value.text}` : undefined, onclick: () => app.toggle(id, byDefault) },
+      h('span', { class: 'chevron', 'aria-hidden': 'true' }),
+      h('span', { class: 'disclosure-title' }, title),
+      value ? h('span', { class: `disclosure-value value-${value.tone}` }, value.text) : null
+    ),
     open ? h('div', { class: 'disclosure-body' }, body()) : null
   )
 }

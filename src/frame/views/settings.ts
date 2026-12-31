@@ -82,7 +82,7 @@ function blockedModels(app: App, base: SettingsSnapshot, values: SettingsDraft):
   return disclosure(
     app,
     BLOCKED,
-    `Which models are blocked? (${values.banModels.length})`,
+    'Which models are blocked?',
     () =>
       h(
         'div',
@@ -101,7 +101,9 @@ function blockedModels(app: App, base: SettingsSnapshot, values: SettingsDraft):
               button('Block', { small: true, disabled: picked === NONE, onPress: block })
             )
           : muted(app.state.rankingBusy ? 'Reading the models to choose from…' : known.size ? 'Every listed model is blocked.' : 'This OrcaCompass does not list single models here. Block a family above.')
-      )
+      ),
+    false,
+    values.banModels.length ? { text: String(values.banModels.length), tone: 'set' } : { text: 'None', tone: 'quiet' }
   )
 }
 
@@ -219,6 +221,7 @@ export function settingsSections(app: App): VNode {
   const dirty = app.settingsDirty()
   const limit = Number.isFinite(values.preferRiskLimit) ? Math.max(0, Math.min(100, values.preferRiskLimit)) : base.defaultPreferRiskLimit
 
+  const favorites = TIERS.filter((tier) => values.pins[tier]).length
   return h(
     'div',
     { class: 'stack-lg' },
@@ -240,16 +243,16 @@ export function settingsSections(app: App): VNode {
         h('input', { type: 'range', min: '0', max: '100', step: '5', value: String(limit), oninput: (event: Event) => app.editDraft((current) => ({ ...current, preferRiskLimit: Number((event.target as HTMLInputElement).value) })) })
       ),
       muted('When usage reaches this limit, OrcaCompass can choose another agent.')
-    ]),
+    ], false, favorites ? { text: `${favorites} of ${TIERS.length}`, tone: 'set' } : { text: 'None', tone: 'quiet' }),
     blockedModels(app, base, values),
     // Each choice sits under the question it answers, with the answer in the title.
-    disclosure(app, 'settings.unknownUsage', `Use accounts with unknown usage? (${values.noQuota === null ? 'Unknown' : values.noQuota ? 'Yes' : 'No'})`, () => [
+    disclosure(app, 'settings.unknownUsage', 'Use accounts with unknown usage?', () => [
       muted('Some accounts report no usage to Orca, for example a pay-as-you-go account, so OrcaCompass cannot tell how full they are. It skips them unless you allow them here. They may charge per use.'),
       checkbox('Allow accounts without quota data', values.noQuota === true, (on) => app.editDraft((current) => ({ ...current, noQuota: on })), { switch: true, disabled: values.noQuota === null })
-    ]),
+    ], false, values.noQuota ? { text: 'Yes', tone: 'caution' } : { text: values.noQuota === null ? 'Unknown' : 'No', tone: 'quiet' }),
     values.updateMode === null
       ? null
-      : disclosure(app, 'settings.releases', `Check for new releases? (${values.updateMode === 'off' ? 'Off' : values.updateMode === 'auto' ? 'Daily, installs unattended' : 'Daily'})`, () => releaseChecks(app, base.values.updateMode === 'auto', values.updateMode!)),
+      : disclosure(app, 'settings.releases', 'Check for new releases?', () => releaseChecks(app, base.values.updateMode === 'auto', values.updateMode!), false, values.updateMode === 'off' ? { text: 'Off', tone: 'quiet' } : { text: values.updateMode === 'auto' ? 'Auto-install' : 'Daily', tone: 'set' }),
     confirmReset
       ? callout(
           'warning',

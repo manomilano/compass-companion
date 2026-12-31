@@ -939,7 +939,7 @@ test('Settings: checking for releases is a switch, and unattended updates are ne
   const panel = await open({ tab: 'setup', requests: { 'settings.read': ok(settingsSnapshot()) } })
   // The title asks the question and already gives the answer.
   assert.equal(panel.button('Advanced settings'), null)
-  await panel.press('Check for new releases? (Daily)')
+  await panel.press('Check for new releases? Daily')
   // Two choices are a switch, not a list to open.
   assert.ok(!walk(panel.tree()).some((node) => node.tag === 'select' && walk(node).some((option) => /once a day|Never/.test(textOf(option)))))
   assert.equal(panel.checked('Check about once a day'), true)
@@ -949,7 +949,7 @@ test('Settings: checking for releases is a switch, and unattended updates are ne
 
   await panel.toggle('Check about once a day')
   assert.equal(panel.app.state.draft?.updateMode, 'off')
-  assert.ok(panel.button('Check for new releases? (Off)'))
+  assert.ok(panel.button('Check for new releases? Off'))
   assert.ok(panel.sees('1 change not applied yet'))
   await panel.toggle('Check about once a day')
   assert.equal(panel.app.state.draft?.updateMode, 'notify')
@@ -960,7 +960,7 @@ test('Settings: unattended updates that are on can be switched off, and back bef
   const saved = settingsSnapshot()
   saved.values.updateMode = 'auto'
   const panel = await open({ tab: 'setup', requests: { 'settings.read': ok(saved) } })
-  await panel.press('Check for new releases? (Daily, installs unattended)')
+  await panel.press('Check for new releases? Auto-install')
   assert.equal(panel.checked('Check about once a day'), true)
   assert.equal(panel.checked('Install new releases unattended'), true)
   assert.ok(panel.sees(/installs it by itself/))
@@ -986,11 +986,21 @@ test('Settings: unattended updates that are on can be switched off, and back bef
 
 test('Settings: a billed route cannot be saved before it is acknowledged', async () => {
   const panel = await open({ tab: 'setup', requests: { 'settings.read': ok(settingsSnapshot()), 'settings.save': ok({ snapshot: settingsSnapshot(), notes: [] }) } })
-  await panel.press('Use accounts with unknown usage? (No)')
+  await panel.press('Use accounts with unknown usage? No')
   // The explanation names the kind of account it means.
   assert.ok(panel.sees(/for example a pay-as-you-go account/))
   await panel.toggle('Allow accounts without quota data')
-  assert.ok(panel.button('Use accounts with unknown usage? (Yes)'))
+  assert.ok(panel.button('Use accounts with unknown usage? Yes'))
+  // The answer is a pill at the end of the title, not text in brackets, and Yes is flagged as costly.
+  const pill = (title: string) => {
+    const toggle = walk(panel.tree()).find((node) => node.tag === 'button' && /disclosure-toggle/.test(String(node.props.class)) && walk(node).some((part) => part.props.class === 'disclosure-title' && textOf(part) === title))!
+    const value = walk(toggle).find((part) => /disclosure-value/.test(String(part.props.class)))!
+    return [textOf(value), /value-(\w+)/.exec(String(value.props.class))![1]]
+  }
+  assert.deepEqual(pill('Use accounts with unknown usage?'), ['Yes', 'caution'])
+  assert.deepEqual(pill('Check for new releases?'), ['Daily', 'set'])
+  assert.deepEqual(pill('Which models are blocked?'), [String(settingsSnapshot().values.banModels.length), 'set'])
+  assert.ok(!walk(panel.tree()).some((node) => /disclosure-title/.test(String(node.props.class)) && /\(/.test(textOf(node))))
   assert.ok(panel.titled('This can lead to billed usage'))
   await assert.rejects(panel.press('Save'))
   assert.ok(!panel.names().includes('settings.save'), 'Save is not available before the acknowledgement')
@@ -1198,7 +1208,7 @@ test('unsupported commands stay hidden and older releases can still show status'
 test('Settings exposes favorites and blocked models as separate editable questions', async () => {
   const panel = await open({ tab: 'setup', requests: { 'settings.read': ok(settingsSnapshot()) } })
   assert.ok(!panel.sees('Best model'))
-  await panel.press('Which agent should each tier prefer?')
+  await panel.press(/^Which agent should each tier prefer\?/)
   await panel.choose('Daily', 'sample-coder')
   await panel.press(/Which models are blocked/)
   await panel.toggle('sample-family-a')

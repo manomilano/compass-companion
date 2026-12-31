@@ -74,7 +74,7 @@ function answer(app: App, view: RoutePreview, asked: RoutePreviewRequest | null,
       : null,
     view.reasons.length ? disclosure(app, 'simulate.why', 'Why this route', () => view.reasons.map((reason) => muted(reason))) : null,
     view.skipped.length
-      ? disclosure(app, 'simulate.out', `Left out (${view.skipped.length})`, () =>
+      ? disclosure(app, 'simulate.out', 'Left out', () =>
           table({
             label: 'Left out and why',
             columns: [
@@ -83,7 +83,9 @@ function answer(app: App, view: RoutePreview, asked: RoutePreviewRequest | null,
             ],
             rows: view.skipped.map((item, index) => ({ key: String(index), cells: { what: [item.agent, item.model].filter(Boolean).join(' · ') || 'Unknown', reason: item.reason ?? 'No reason given' } })),
             scroll: true
-          })
+          }),
+          false,
+          { text: String(view.skipped.length), tone: 'set' }
         )
       : null
   )
