@@ -19,7 +19,7 @@ function band(value: string | null): string {
   return value === null ? 'Unranked' : (BAND_LABEL[value] ?? value)
 }
 
-/** Every word typed has to appear in the model, one of its agents, its band or its cost tier. */
+/** Every word typed has to appear in the model, one of its agents, its tier or its cost tier. */
 export function matches(model: RankedModel, axis: Axis, query: string): boolean {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   if (!words.length) return true
@@ -78,7 +78,8 @@ function list(app: App, data: ModelRanking): (VNode | null)[] {
       label: 'Models',
       columns: [
         { key: 'model', label: 'Model' },
-        { key: 'band', label: 'Band', class: 'band' },
+        // The same Light to Frontier names a job's tier uses in Setup and in the picks below.
+        { key: 'band', label: 'Tier', class: 'band' },
         { key: 'score', label: AXIS_LABEL[axis], class: 'num' },
         { key: 'cost', label: 'Cost', class: 'cost-col' }
       ],
@@ -129,7 +130,7 @@ export function modelsTab(app: App): VNode {
       h('input', {
         type: 'search',
         class: 'search',
-        placeholder: 'Search a model, agent or band',
+        placeholder: 'Search a model, agent or tier',
         'aria-label': 'Search models',
         spellcheck: 'false',
         autocomplete: 'off',

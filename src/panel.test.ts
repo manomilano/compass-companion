@@ -386,7 +386,7 @@ test('Models: the ranking is OrcaCompass’s order for the chosen axis, with a s
   await panel.press('Agentic')
   assert.equal(panel.inputs('models.read').length, 2)
 
-  // Searching narrows the list in place: by model, by agent or by band, and asks nothing.
+  // Searching narrows the list in place: by model, by agent or by tier, and asks nothing.
   const type = (text: string) => panel.app.set({ modelQuery: text })
   type('example-agent')
   assert.deepEqual(panel.rows(MODELS), ['sample-model-7', 'sample-model-4', 'sample-model-1'])
