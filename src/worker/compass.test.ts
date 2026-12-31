@@ -355,6 +355,43 @@ test('settings are read through the CLI and carry the config file’s fingerprin
   assert.notEqual(changed.value.fingerprint, first.value.fingerprint)
 })
 
+test('the settings file’s fingerprint is read without starting OrcaCompass again', async () => {
+  const { fake, compass } = setup()
+  const { configPath } = withSettings(fake)
+  // Asked before any settings were read: OrcaCompass says once where the file is.
+  const first = await compass.settingsMark()
+  assert.match(first.mark!, /^[0-9a-f]{64}$/)
+  const started = fake.lines().length
+  assert.deepEqual(await compass.settingsMark(), first)
+  assert.equal(fake.lines().length, started, 'a later look starts no process')
+  const read = await compass.settings()
+  assert.ok(read.ok)
+  assert.equal(read.value.fingerprint, first.mark)
+
+  // A change that lands while OrcaCompass is still answering is not mistaken for what was read:
+  // the snapshot keeps the fingerprint from before, so the next look differs and reads again.
+  fake.on('cli', 'update-mode --json', () => {
+    writeFileSync(configPath, '{ "preferRiskLimit": 55 }\n')
+    return json({ configPath, mode: 'notify', source: 'config', configured: 'notify', modes: ['notify', 'off'] })
+  })
+  const during = await compass.settings()
+  assert.ok(during.ok)
+  assert.equal(during.value.fingerprint, first.mark)
+  assert.notEqual((await compass.settingsMark()).mark, during.value.fingerprint)
+  fake.on('cli', 'update-mode --json', () => json({ configPath, mode: 'notify', source: 'config', configured: 'notify', modes: ['notify', 'off'] }))
+  const settled = await compass.settings()
+  assert.ok(settled.ok)
+  assert.equal(settled.value.fingerprint, (await compass.settingsMark()).mark)
+
+  // A change made by anyone shows as a different fingerprint, again without a process.
+  const before = fake.lines().length
+  writeFileSync(configPath, '{ "preferRiskLimit": 91 }\n')
+  const changed = await compass.settingsMark()
+  assert.notEqual(changed.mark, settled.value.fingerprint)
+  assert.equal(fake.lines().length, before)
+  assert.ok(!fake.lines().some((line) => MUTATING.test(line)))
+})
+
 test('a config file that does not exist yet has its own fingerprint', async () => {
   const { fake, compass } = setup()
   const missing = join(fake.home, 'synthetic-config', 'absent.json')

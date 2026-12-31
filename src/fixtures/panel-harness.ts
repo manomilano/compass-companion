@@ -78,6 +78,7 @@ export async function open(options: { requests?: Record<string, Answer>; tab?: s
     'history.read': history(),
     'compass.overview': { ok: true, value: overview() },
     'settings.read': { ok: true, value: settingsSnapshot() },
+    'settings.mark': { mark: settingsSnapshot().fingerprint },
     'models.read': (input: unknown) => ({ ok: true, value: ranking((input as { axis: Axis }).axis) }),
     ...options.requests
   }

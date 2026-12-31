@@ -47,6 +47,7 @@ export function wire(orca: OrcaWorkerApi, sys: System): void {
   orca.panels.handle('compass.capabilities', async (_input, { signal }) => clean(await compass.capabilities(signal)))
   orca.panels.handle('compass.overview', async (_input, { signal }) => clean(await compass.overview(signal)))
   orca.panels.handle('settings.read', async (_input, { signal }) => clean(await compass.settings(signal)))
+  orca.panels.handle('settings.mark', async (_input, { signal }) => clean(await compass.settingsMark(signal)))
   orca.panels.handle('settings.preview', async (input, { signal }) => clean(await compass.previewSettings(input.draft, signal)))
   orca.panels.handle('settings.save', async (input, { signal }) => {
     if (operations.isBusy()) return { ok: false as const, error: { code: 'busy' as const, message: 'An installation is running. Save again when it has finished.' } }

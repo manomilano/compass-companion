@@ -76,6 +76,8 @@ export class Compass {
   lastReservations: ReservationView[] = []
   /** When this worker itself last asked the registry (its own clock), or null. */
   private checkedNowAt: number | null = null
+  /** Where OrcaCompass keeps its settings, as its last `setup --json` said; undefined until asked. */
+  private configPath: string | null | undefined
 
   private readonly sys: System
   private readonly redact: (text: string) => string
@@ -231,11 +233,32 @@ export class Compass {
     }
   }
 
+  /**
+   * The settings file's fingerprint and nothing else: the panel looks at it often, to notice a
+   * change made by an agent or in a terminal. It reads one small file and starts no process, except
+   * the first time, when OrcaCompass is asked once where that file is. Null when that is unknown.
+   */
+  async settingsMark(signal?: AbortSignal): Promise<{ mark: string | null }> {
+    if (this.configPath === undefined) {
+      if (!(await this.capabilities(signal)).setupJson) return { mark: null }
+      const setup = await this.json(READ_COMMANDS.setup, { signal, timeoutMs: 90_000 })
+      if (!setup.ok) return { mark: null }
+      this.configPath = str(rec(setup.value)?.configPath)
+    }
+    return { mark: this.configPath ? this.fingerprint(this.configPath) : null }
+  }
+
   async settings(signal?: AbortSignal): Promise<Result<SettingsSnapshot>> {
     const capabilities = await this.capabilities(signal)
     if (!capabilities.setupJson) return this.resolve() ? this.unsupported('settings as JSON') : fail('not_installed', 'OrcaCompass is not installed on this computer.')
+    // Taken before the values are read: if the file changes while OrcaCompass is answering, the
+    // fingerprint stays the older one, so the next look sees a difference and reads again.
+    const before = this.configPath ? this.fingerprint(this.configPath) : null
     const setup = await this.json(READ_COMMANDS.setup, { signal, timeoutMs: 90_000 })
     if (!setup.ok) return setup
+    const configPath = str(rec(setup.value)?.configPath)
+    const sameFile = configPath !== null && configPath === this.configPath
+    this.configPath = configPath
     const unsupported: string[] = []
     const mode = capabilities.updateMode ? await this.json(READ_COMMANDS.updateMode, { signal, timeoutMs: 20_000 }) : null
     const noQuota = capabilities.noQuota ? await this.json(READ_COMMANDS.noQuota, { signal, timeoutMs: 20_000 }) : null
@@ -248,7 +271,7 @@ export class Compass {
         updateMode: mode?.ok ? mode.value : null,
         noQuota: noQuota?.ok ? noQuota.value : null,
         automaticOn: this.lastUpdate?.automaticOn ?? (mode?.ok ? str(rec(mode.value)?.configured) === 'auto' : null),
-        fingerprint: this.fingerprint(str(rec(setup.value)?.configPath)),
+        fingerprint: sameFile && before !== null ? before : this.fingerprint(configPath),
         fetchedAt: this.sys.now(),
         unsupported
       },

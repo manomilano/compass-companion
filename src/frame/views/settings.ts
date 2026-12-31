@@ -6,7 +6,7 @@ import { TIERS, type SettingsSnapshot, type Tier } from '../../shared/types.ts'
 import { BLOCKED, PENDING, type App } from '../app.ts'
 import { shortReason } from '../format.ts'
 import { h, type VNode } from '../vnode.ts'
-import { actions, busy, button, callout, checkbox, disclosure, failureNote, muted, sectionLabel, select, skeleton, unread } from './parts.ts'
+import { actions, busy, button, callout, checkbox, disclosure, failureNote, muted, relative, sectionLabel, select, skeleton, unread } from './parts.ts'
 
 const AUTOMATIC = '__automatic__'
 const BEST = '__best__'
@@ -135,9 +135,10 @@ export function pendingBar(app: App): VNode | null {
 
   const needsBilling = changes.some((change) => change.billing)
   const cannotSave = base.unsupported.includes('Saving from this panel')
-  const canSave = settingsBusy === null && !cannotSave && (!needsBilling || billingAccepted)
+  const canSave = settingsBusy === null && !cannotSave && !app.state.settingsOutside && (!needsBilling || billingAccepted)
   // What needs an answer or reports a problem is never left folded away.
-  const open = needsBilling || error !== null || preview !== null || app.isOpen(PENDING)
+  const outside = app.state.settingsOutside
+  const open = needsBilling || outside || error !== null || preview !== null || app.isOpen(PENDING)
   const count = changes.length === 1 ? '1 change not applied yet' : `${changes.length} changes not applied yet`
   return h(
     'footer',
@@ -154,8 +155,12 @@ export function pendingBar(app: App): VNode | null {
           needsBilling
             ? callout('warning', 'This can lead to billed usage', checkbox('I understand an account without quota data may be charged per use', billingAccepted, (on) => app.set({ billingAccepted: on })))
             : null,
+          outside
+            ? callout('warning', 'The settings changed outside this panel', h('p', null, 'An agent or a command changed them while you were editing, so these changes cannot be saved as they are. Load the new settings, then make your changes again.'),
+                actions(button('Load new settings', { small: true, kind: 'primary', disabled: settingsBusy !== null, onPress: () => app.discardDraft() })))
+            : null,
           error ? failureNote(error) : null,
-          error?.code === 'changed_externally' ? actions(button('Reload', { small: true, onPress: () => app.loadSettings() })) : null,
+          error?.code === 'changed_externally' && !outside ? actions(button('Reload', { small: true, onPress: () => app.loadSettings() })) : null,
           preview
             ? [
                 preview.warnings.map((warning) => callout('warning', null, h('p', null, warning))),
@@ -181,7 +186,7 @@ export function pendingBar(app: App): VNode | null {
         h('span', { class: 'chevron', 'aria-hidden': 'true' })
       ),
       button('Discard', { kind: 'ghost', small: true, disabled: settingsBusy !== null, onPress: () => app.discardDraft() }),
-      button('Save', { kind: 'primary', small: true, disabled: !canSave, title: cannotSave ? 'The installed OrcaCompass cannot save from here' : needsBilling && !billingAccepted ? 'Tick the billing notice first' : 'Apply these settings', onPress: () => app.saveSettings() })
+      button('Save', { kind: 'primary', small: true, disabled: !canSave, title: cannotSave ? 'The installed OrcaCompass cannot save from here' : app.state.settingsOutside ? 'Load the new settings first' : needsBilling && !billingAccepted ? 'Tick the billing notice first' : 'Apply these settings', onPress: () => app.saveSettings() })
     )
   )
 }
@@ -201,6 +206,7 @@ export function settingsSections(app: App): VNode {
     'div',
     { class: 'stack-lg' },
     settingsBusy ? busy(settingsBusy) : null,
+    app.state.settingsSyncedAt !== null && !settingsBusy ? h('p', { class: 'muted', role: 'status' }, 'Updated to match a change made outside this panel, ', relative(app.state.settingsSyncedAt, app.state.now), '.') : null,
     // While there are unsaved changes, a failed save is reported beside Save, in the bar.
     error && !dirty ? failureNote(error) : null,
     base.unsupported.length ? callout('warning', 'Needs a newer OrcaCompass', h('p', null, `${base.unsupported.join(', ')}.`)) : null,

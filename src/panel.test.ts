@@ -706,6 +706,93 @@ test('Settings: an edit is a draft; Discard drops it and Save sends it with the 
   assert.ok(!panel.sees(/not applied yet/))
 })
 
+test('Settings: a change made outside the panel shows up with no button pressed', async () => {
+  // The settings file as an agent or a terminal command leaves it: sample-coder switched off.
+  const outside = settingsSnapshot({ fingerprint: 'sample-fingerprint-2', values: { ...settingsSnapshot().values, agents: { 'example-agent': true, 'sample-coder': false } } })
+  let onDisk = settingsSnapshot()
+  const requests = { 'settings.read': () => ok(onDisk), 'settings.mark': () => ({ mark: onDisk.fingerprint }) }
+  const panel = await open({ tab: 'setup', requests })
+  const look = async (visible = true): Promise<void> => {
+    await panel.app.watchSettings(visible)
+    await panel.settle()
+  }
+  const reads = (): number => panel.inputs('settings.read').length
+
+  // Nothing changed: the look costs one small request and reads nothing again.
+  await look()
+  assert.equal(reads(), 1)
+  assert.equal(panel.checked('sample-coder'), true)
+
+  // A panel out of view does not look at all.
+  onDisk = outside
+  await look(false)
+  assert.equal(panel.inputs('settings.mark').length, 1)
+
+  // In view, the change is picked up on the next look, and the panel says why it moved.
+  await look()
+  assert.equal(reads(), 2)
+  assert.equal(panel.checked('sample-coder'), false)
+  assert.ok(panel.sees(/Updated to match a change made outside this panel/))
+  assert.ok(!panel.sees(/not applied yet/))
+  await look()
+  assert.equal(reads(), 2, 'the same change is read once')
+  assert.equal(panel.names().filter((name) => MUTATING.includes(name)).length, 0)
+})
+
+test('Settings: an edit in progress is not thrown away by a change made outside', async () => {
+  const outside = settingsSnapshot({ fingerprint: 'sample-fingerprint-2', values: { ...settingsSnapshot().values, preferRiskLimit: 70 } })
+  let onDisk = settingsSnapshot()
+  const panel = await open({ tab: 'setup', requests: { 'settings.read': () => ok(onDisk), 'settings.mark': () => ({ mark: onDisk.fingerprint }) } })
+  await panel.toggle('sample-coder')
+  onDisk = outside
+  await panel.app.watchSettings(true)
+  await panel.settle()
+
+  // The edit stays, nothing is read over it, and it cannot be saved on top of the newer file.
+  assert.equal(panel.inputs('settings.read').length, 1)
+  assert.equal(panel.checked('sample-coder'), false)
+  assert.ok(panel.titled('The settings changed outside this panel'))
+  assert.equal(panel.button('Save')!.props.disabled, true)
+  await panel.app.watchSettings(true)
+  assert.equal(panel.inputs('settings.read').length, 1)
+
+  // The person chooses: the new settings are loaded and the edit is dropped.
+  await panel.press('Load new settings')
+  assert.equal(panel.inputs('settings.read').length, 2)
+  assert.equal(panel.app.state.snapshot!.fingerprint, 'sample-fingerprint-2')
+  assert.equal(panel.checked('sample-coder'), true)
+  assert.ok(!panel.sees(/not applied yet/) && !panel.titled('The settings changed outside this panel'))
+  assert.ok(!panel.names().includes('settings.save'))
+})
+
+test('Settings: the Agents tab follows a change made outside, and the panel’s own save is not one', async () => {
+  let mark = 'sample-fingerprint-1'
+  const saved = settingsSnapshot({ fingerprint: 'sample-fingerprint-2', values: { ...settingsSnapshot().values, agents: { 'example-agent': true, 'sample-coder': false } } })
+  const panel = await open({ requests: { 'settings.mark': () => ({ mark }), 'settings.save': () => { mark = 'sample-fingerprint-2'; return ok({ snapshot: saved, notes: [] }) } } })
+  const asked = (name: string): number => panel.names().filter((item) => item === name).length
+  // Setup was never opened: the first look only remembers what the file was.
+  await panel.app.watchSettings(true)
+  await panel.settle()
+  assert.equal(asked('compass.overview'), 1)
+  mark = 'sample-fingerprint-outside'
+  await panel.app.watchSettings(true)
+  await panel.settle()
+  assert.equal(asked('compass.overview'), 2, 'the status is read again where it shows')
+  assert.equal(asked('settings.read'), 0, 'settings nobody opened are not read')
+
+  // Saving from the panel changes the file too; that is not treated as someone else’s change.
+  mark = 'sample-fingerprint-1'
+  await panel.press('Setup')
+  await panel.toggle('sample-coder')
+  await panel.press('Save')
+  const reads = asked('settings.read')
+  await panel.app.watchSettings(true)
+  await panel.settle()
+  assert.equal(asked('settings.read'), reads)
+  assert.ok(!panel.sees(/Updated to match a change made outside/))
+  assert.ok(!panel.titled('The settings changed outside this panel'))
+})
+
 test('Settings: an unsaved edit stays in view on every tab until it is saved or discarded', async () => {
   const panel = await open({ tab: 'setup' })
   const setupTab = () => walk(panel.tree()).find((node) => node.props.role === 'tab' && node.props['data-tab'] === 'setup')!

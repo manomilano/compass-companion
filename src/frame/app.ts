@@ -93,6 +93,10 @@ export interface State {
   settingsBusy: string | null
   settingsError: Failure | null
   settingsNotes: string[]
+  /** The settings file changed outside the panel while an edit was open; the edit can no longer be saved. */
+  settingsOutside: boolean
+  /** When a change made outside the panel was last picked up without anyone pressing anything. */
+  settingsSyncedAt: number | null
   settingsPreview: SettingsPreview | null
   billingAccepted: boolean
   confirmReset: boolean
@@ -181,6 +185,10 @@ export class App {
   private installTicket = 0
   private overviewFlight: Promise<void> | null = null
   private rankingLoads = 0
+  /** The settings file's fingerprint before any settings were read here, and the last one acted on. */
+  private markBase: string | null = null
+  private markActed: string | null = null
+  private markFlight = false
 
   constructor(bridge: Bridge, now: number) {
     this.bridge = bridge
@@ -212,6 +220,8 @@ export class App {
       settingsBusy: null,
       settingsError: null,
       settingsNotes: [],
+      settingsOutside: false,
+      settingsSyncedAt: null,
       settingsPreview: null,
       billingAccepted: false,
       confirmReset: false,
@@ -643,12 +653,66 @@ export class App {
   }
 
   private adopt(next: SettingsSnapshot): void {
-    this.set({ snapshot: next, draft: cloneValues(next.values), settingsPreview: null, billingAccepted: false, confirmReset: false })
+    this.set({ snapshot: next, draft: cloneValues(next.values), settingsPreview: null, billingAccepted: false, confirmReset: false, settingsOutside: false })
   }
 
-  async loadSettings(): Promise<void> {
+  /**
+   * Notices a settings change made by an agent or in a terminal, and brings the panel in line
+   * with no button pressed. The page calls this every few seconds while it is in view; the look is
+   * one small file read in the worker. An edit in progress is never thrown away: the person is
+   * told and chooses.
+   */
+  async watchSettings(visible: boolean): Promise<void> {
+    const before = this.state
+    if (!visible || this.markFlight || !before.installState || before.installState.cli.status === 'missing') return
+    if (before.settingsBusy || before.installBusy || before.plan || before.operation?.status === 'running') return
+    this.markFlight = true
+    let mark: string | null = null
+    try {
+      mark = (await this.bridge.request('settings.mark', undefined, 100_000)).mark
+    } catch {
+      mark = null
+    } finally {
+      this.markFlight = false
+    }
+    // A read or save that began meanwhile brings its own fingerprint; the next look compares again.
+    if (mark === null || this.state.settingsBusy) return
+    const known = this.state.snapshot?.fingerprint ?? this.markBase
+    if (known === null) {
+      this.markBase = mark
+      return
+    }
+    if (mark === known) {
+      // Changed back to what the panel shows: the edit in progress can be saved again.
+      this.markActed = null
+      if (this.state.settingsOutside) this.set({ settingsOutside: false })
+      return
+    }
+    if (mark === this.markActed) return
+    this.markActed = mark
+    this.markBase = mark
+    await this.settingsChangedOutside()
+  }
+
+  private async settingsChangedOutside(): Promise<void> {
+    const { tab, snapshot, modelAxis } = this.state
+    const routing = tab === 'overview' || (tab === 'models' && this.isOpen(PICKS))
+    // What was worked out from the old settings is read again where it shows, and dropped elsewhere.
+    this.set({ routes: {}, routeFocus: null, ...(routing || tab === 'history' ? {} : { overview: null }), ...(tab === 'models' ? {} : { rankings: {} }) })
+    if (routing) void this.loadOverview()
+    if (tab === 'models' && this.state.capabilities?.ranking !== false) void this.loadRanking(modelAxis)
+    if (!snapshot) return
+    if (this.settingsDirty()) {
+      this.set({ settingsOutside: true })
+      return
+    }
+    await this.loadSettings('The settings changed outside this panel. Reading them…')
+    if (!this.state.settingsError) this.set({ settingsSyncedAt: this.state.now })
+  }
+
+  async loadSettings(busy = 'Reading the settings…'): Promise<void> {
     if (this.state.settingsBusy) return
-    this.set({ settingsBusy: 'Reading the settings…', settingsError: null, settingsNotes: [] })
+    this.set({ settingsBusy: busy, settingsError: null, settingsNotes: [], settingsSyncedAt: null })
     try {
       const answer = await this.request('settings.read', undefined, 120_000)
       if (answer.ok) this.adopt(answer.value)
@@ -669,6 +733,12 @@ export class App {
   }
 
   discardDraft(): void {
+    // What the panel read is out of date once the file changed outside: the saved settings are read again.
+    if (this.state.settingsOutside) {
+      this.set({ draft: this.state.snapshot ? cloneValues(this.state.snapshot.values) : null })
+      void this.loadSettings()
+      return
+    }
     const current = this.state.snapshot
     if (current) this.adopt(current)
     this.set({ settingsError: null, settingsNotes: [] })

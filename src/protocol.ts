@@ -34,6 +34,8 @@ declare module 'orca' {
     'compass.capabilities': { output: Capabilities }
     'compass.overview': { output: Result<Overview> }
     'settings.read': { output: Result<SettingsSnapshot> }
+    /** The settings file's fingerprint only, to notice a change made outside the panel. Read-only. */
+    'settings.mark': { output: { mark: string | null } }
     'settings.preview': { input: { draft: SettingsDraft }; output: Result<SettingsPreview> }
     'settings.save': { input: { draft: SettingsDraft; fingerprint: string }; output: Result<{ snapshot: SettingsSnapshot; notes: string[] }> }
     /** Always a dry run: nothing is reserved and no worker is launched. */

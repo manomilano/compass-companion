@@ -74,3 +74,8 @@ app.start()
 const tick = () => app.tick(Date.now(), document.visibilityState === 'visible')
 setInterval(tick, 30_000)
 document.addEventListener('visibilitychange', tick)
+// Settings changed by an agent or in a terminal show up here on their own: a cheap look every few
+// seconds while the panel is in view, and at once when it comes back into view.
+const watch = () => void app.watchSettings(document.visibilityState === 'visible')
+setInterval(watch, 5_000)
+document.addEventListener('visibilitychange', watch)

@@ -82,6 +82,7 @@ an unfamiliar key survives a save.
 | Status refresh | Five-minute interval, visible active tab and no pending requests | `src/panel.test.ts` |
 | Installation summary | Missing Node.js, empty, current, outdated CLI or project Skill, conflict and remote | `src/panel.test.ts` |
 | Header controls | Ask before an exception, show stale components and confirm a plan before running it | `src/panel.test.ts`, `src/worker.test.ts` |
+| Settings changed outside the panel | Picked up with no button pressed while the panel is in view; an edit in progress is kept and cannot be saved over the newer file | `src/panel.test.ts`, `src/worker/compass.test.ts` |
 | Out-of-sync Skill copy | Raise a copy no update reaches in the header and on Setup, with a request to hand to a coding agent; never call it unused or offer to delete it | `src/panel.test.ts` |
 | Clean profile | Prerequisites explained; a confirmed first install completes | `src/panel.test.ts`, `scripts/integration.mjs` |
 | Stale project Skill beside a current global one | Only the project Skill changes | `src/worker/ops.test.ts`, `scripts/integration.mjs` |
