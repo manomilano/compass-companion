@@ -1,0 +1,30 @@
+{
+  "manifestVersion": 2,
+  "id": "compass-companion",
+  "name": "Compass Companion",
+  "version": "0.1.0",
+  "description": "Manage OrcaCompass installations, settings, and routing decisions inside Orca. OrcaCompass on GitHub: https://github.com/manomilano/orca-compass · Site: https://manomilano.github.io/orca-compass/",
+  "homepage": "https://manomilano.github.io/orca-compass/",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "companion",
+        "title": "Compass Companion",
+        "icon": "gauge",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    }
+  ]
+}

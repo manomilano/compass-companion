@@ -1,0 +1,21 @@
+{
+  "name": "compass-companion",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Community Orca sidebar plugin for installing, configuring and maintaining OrcaCompass.",
+  "type": "module",
+  "scripts": {
+    "types": "orca plugin types .",
+    "typecheck": "tsc -p .",
+    "test": "orca plugin test .",
+    "check": "orca plugin check .",
+    "validate": "orca plugin validate .",
+    "build": "node scripts/package.mjs",
+    "integration": "node scripts/integration.mjs",
+    "verify": "npm run typecheck && npm run test && npm run check && npm run build && orca plugin validate dist/compass-companion"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}
