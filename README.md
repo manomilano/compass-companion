@@ -16,29 +16,43 @@ OrcaCompass itself lives here:
 
 ## What it does
 
-The top of the panel always shows the OrcaCompass version, one status and a single **Refresh**
-that reads the open tab again.
+The panel opens on **Agents** when the CLI is installed and **Install** otherwise.
+The top bar keeps the installed version, status and **Refresh** for the open tab in view.
+**Check for updates** asks npm once. If checks are off, you first choose whether to make an
+exception. When an update is known, the bar names the new CLI version or outdated Skill and
+offers **Update**. Review the agents, scope, target and exact commands before pressing **Run**.
 
 | Tab | What you get |
 | --- | --- |
-| **Install** | A table of what is installed: the shared CLI and every Skill copy, with who uses it, its version and its state. Update, repair, install and check for updates, each behind a confirmation that names the agents, scope, target version and exact command. |
-| **Agents** | Which agents OrcaCompass routes to and how full each one is. Select an agent for its usage windows. Unknown usage is shown as *Unknown*, never as zero. |
-| **Routing** | A table of where each tier would go right now: agent, model and effort. Select a tier for the reasons, what is next in line and what was left out. Custom needs sit below, and every preview is a dry run. Under it, **Worker history** lists the workers Orca launched, newest first: what each was asked and which workspace it came from. Select one for the task's text, its Run, the model it ran with and, when OrcaCompass still has it, the route it was given. |
-| **Settings** | The routing preferences OrcaCompass can change through its own commands. Edits form a draft; the unsaved changes are listed with Save and Discard, and Reset asks first. |
+| **Agents** | Routing agents first, with usage and resets. Select an agent for all its windows. Missing readings say *Unknown*. Quieter rows explain why an agent is unavailable. |
+| **Routing** | A preview of each tier’s agent, model and effort. Select a tier for a fresh dry run, reasons and alternatives, or open **Custom needs**. **Worker history** pairs each request with its project. Select a worker for the workspace, caller when reported, task excerpt, Run, model and any route still on record. |
+| **Settings** | Choose agents, favorites by tier, a usage limit and blocked models. **Advanced settings** holds release checks, accounts without quota data and Reset. Review the draft with Save and Discard. Reset asks first and only changes the draft. |
+| **Install** | See the focused project or computer-wide scope, CLI version and Skill coverage. Open **Details** for paths, tool versions, agent inventory, adding agents, or selecting individual copies to update or reinstall. |
+
+Agents and Routing share one status read. While either is visible the panel refreshes status
+about every five minutes, waiting for pending requests to finish. The read time appears above
+the table. Refresh on Routing also reloads worker history. A selected route preview has its own
+timestamp. Reopen its row to run it again.
+
+Priority follows the first appearance of each agent in OrcaCompass’s ordered quota buckets.
+On 0.3.3 this comes from a Daily dry run. Unranked routing agents follow in status order,
+then unavailable agents. If no order is reported, the panel says so. An individual tier can
+pick differently because its needs and your preferences also matter.
 
 ## What it never does
 
 - It never installs or updates anything when the panel opens, and never turns on unattended
   updates. Every change is a plan you confirm first.
-- Opening the panel contacts no network service. The npm registry is asked only when you press
-  **Check for updates**, and the Skill installer runs only when you list your agents or start an
-  update, install or repair.
+- Opening the panel contacts no network service. The panel checks npm for releases only when you press
+  **Check for updates** or **Check CLI release** in Details. Status and dry runs use cached
+  or bundled model evidence. Listing agents and preparing Skill changes can run npx, which
+  may contact npm. Confirmed installs, repairs and updates can download packages.
 - It does not route, score, compute quota or validate preferences itself. Those stay in
   OrcaCompass; the plugin runs a fixed set of OrcaCompass commands and validates their JSON.
 - It never writes the OrcaCompass config file. Settings are saved through the CLI, which keeps
   keys this panel does not know.
 - It never runs a remote project's commands on your computer. For a workspace on another host
-  it shows a command to copy and a manual refresh instead.
+  it explains the restriction and keeps installation controls local to this computer.
 - It never starts, stops or changes a worker. The history only reads Orca's own listings on this
   computer, and nothing it reads is stored: it is asked again each time.
 - It collects no telemetry and sends no project data anywhere. Paths under your home folder are
@@ -49,8 +63,9 @@ that reads the open tab again.
 - Orca 1.4.248 or newer.
 - Node.js 20 or newer on the search path (24 recommended), with npm, for installing OrcaCompass.
 
-The plugin asks for one host capability, `workspace:read`, to know which project is focused. It
-runs a worker process on the Orca host; Orca shows that in the approval prompt.
+The plugin asks for one host capability, `workspace:read`, to identify the focused project and
+the projects in worker history. It runs a worker process on the Orca host. Orca shows that in
+the approval prompt.
 
 ## Try it locally
 
@@ -88,7 +103,7 @@ Layout:
 
 ```text
 orca-plugin.json     manifest (id compass-companion)
-src/frame/           the panel: a page of its own (index.html, style.css, fonts, the mark)
+src/frame/           the panel: a page of its own (index.html, style.css, the mark)
 src/frame/app.ts     panel state and the actions that change it
 src/frame/views/     the masthead, the tabs and each tab's view, as plain view trees
 src/frame/dom.ts     draws a view tree into the page and patches it on the next draw
@@ -104,21 +119,14 @@ docs/coverage.md     which OrcaCompass option maps to which control, command and
 
 ### Look
 
-The panel is an HTML page in Orca's sidebar, not a set of Orca's stock components, so it can
-carry the look of the OrcaCompass site: deep-water background, foam text, ink frames with hard
-shadows, small uppercase labels in the code face, and gold for the route, written as
-`agent · model · effort`. It follows Orca's light and dark setting; the masthead stays dark in
-both. Status is always written in words beside its colour, every control works from the
-keyboard, and focus is shown with a gold ring.
+The panel uses Orca’s fonts, theme colors and focus ring. It follows the light and dark
+themes and respects reduced motion. Compact tables keep the essential columns in narrow
+sidebars. Open a row with Enter or Space, and move between tabs with the arrow keys.
+The warm gold accent highlights the selected route.
 
 The mark in the masthead, the listing icon and the cover is the OrcaCompass project's own
 (`art/brand/mark.svg`, copied unchanged to `src/frame/mark.svg`), used with that project's
 permission; it stays the project's and is not relicensed here.
-
-The two typefaces, Bangers and JetBrains Mono, are shipped with the panel as WOFF2 files under
-the SIL Open Font License 1.1; each licence text sits beside them in `src/frame/fonts/`. They
-are copied from the `@fontsource` development dependencies, which also render the listing
-images. Nothing is fetched from the network: fonts, styles and the mark are all in the plugin.
 
 ### Conventions
 
@@ -131,13 +139,14 @@ images. Nothing is fetched from the network: fonts, styles and the mark are all 
 
 ## Known limits
 
-- **Worker history** comes from Orca's record of its workers (the request, the workspace, the
-  Run, the model), joined with OrcaCompass's own record of the route. OrcaCompass keeps that
+- **Worker history** comes from Orca's record of its workers and projects, joined with OrcaCompass's own record of the route. OrcaCompass keeps that
   record for about an hour after a worker ends, and only for workers it routed, so older rows
   say "No OrcaCompass route on record". Which tier was asked for, and why a route won, is not
   recorded by any OrcaCompass release; the panel does not reconstruct it.
 - The history lists the newest 40 workers and reads tasks for up to 8 Runs; a request Orca does
-  not return is shown as Unknown.
+  not return is shown as Unknown. **From** uses the workspace’s registered project or its
+  repository ID in Orca’s project list. A missing project or caller stays Unknown. The panel
+  never infers a project from the worktree folder.
 - **Agent names per Skill copy** come from the Skill installer's inventory, which needs `npx`
   and may contact npm, so they load when you ask for them or start an update.
 - **Which copy an agent loads** when the same agent folder has the Skill in both the project and

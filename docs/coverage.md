@@ -14,23 +14,40 @@ shows a command to run yourself, *none* = not in the panel and left untouched.
 | Find the CLI, its version and conflicts | read (Install) | search path scan, `orcacompass --version` | any | `src/worker/discover.test.ts`, `src/worker/state.test.ts` |
 | Skill copies by scope, version and state | read (Install) | filesystem scan of agent folders, compared with the Skill bundled in the CLI | any | `src/worker/skills.test.ts` |
 | Agents that use each copy | read (Install, on request) | `npx -y skills@1 list [--global] --json` | npx | `src/worker/skills.test.ts`, `src/worker/state.test.ts` |
-| Check for a newer release | action (Install) | `orcacompass update --check --json` | `update --check` | `src/worker/compass.test.ts`, `src/panel.test.ts` |
-| Install or update the CLI | confirmed action (Install) | `npm install -g orcacompass@<version>` | npm | `src/worker/ops.test.ts`, `scripts/integration.mjs` |
-| Install, update or repair a Skill | confirmed action (Install) | `orcacompass install --skill-only [--global] --yes --agent <id>` | `--skill-only` | `src/worker/ops.test.ts`, `scripts/integration.mjs` |
+| Check for a newer release | action (top bar or Install › Details) | `orcacompass update --check --json` | `update --check` | `src/worker/compass.test.ts`, `src/panel.test.ts` |
+| Install or update the CLI | confirmed action (top bar or Install) | `npm install -g orcacompass@<version>` | npm | `src/worker/ops.test.ts`, `scripts/integration.mjs` |
+| Install, update or repair a Skill | confirmed action (top bar or Install) | `orcacompass install --skill-only [--global] --yes --agent <id>` | `--skill-only` | `src/worker/ops.test.ts`, `scripts/integration.mjs` |
 | Agents and their usage windows | read (Agents) | `orcacompass status --json` | `status --json` | `src/worker/model.test.ts`, `src/panel.test.ts` |
+| Agent priority | read (Agents) | `orcacompass route --tier daily --dry-run --json` when status lacks ordered buckets | `--dry-run`, otherwise status order | `src/worker/model.test.ts`, `src/worker/compass.test.ts`, `src/panel.test.ts` |
 | Read settings | read (Settings) | `orcacompass setup --json`, `update-mode --json`, `no-quota --json` | `setup --json` | `src/worker/compass.test.ts` |
 | Preview a settings change | action (Settings › Preview effect) | `orcacompass setup --preview --stdin --json` | `setup --preview` | `src/worker/compass.test.ts`, `scripts/integration.mjs` |
 | Save settings | confirmed action (Settings) | `orcacompass setup --apply --stdin --json`, `update-mode <notify\|off> --json`, `no-quota <on\|off> --json` | `setup --apply` | `src/worker/compass.test.ts`, `src/panel.test.ts`, `scripts/integration.mjs` |
 | Route preview by custom needs | action (Routing › Custom needs) | `orcacompass route --need coding=…,agentic=…,reasoning=… [--demand <d>] --dry-run --json` | `route --need` | `src/worker/compass.test.ts` |
-| What each tier routes to now | read (Routing, a table) | from `status --json` |
+| What each tier routes to now | read (Routing, a table) | from `status --json` | `status --json` | `src/worker/model.test.ts`, `src/panel.test.ts` |
 | Why a tier routes there, and what is next in line | action (Routing, select a row) | `orcacompass route --tier <tier> --dry-run --json` | `--dry-run` | `src/worker/compass.test.ts`, `src/panel.test.ts` |
 | Routes held now and ended in the last hour | read (Routing › Worker history, joined by worker id) | from `status --json` | `status --json` | `src/worker/model.test.ts`, `src/worker/orca.test.ts` |
 | Worker history: the request and where it came from | read (Routing › Worker history) | `orca orchestration worker-list --limit 40 --full --json`, `run-list --limit 100 --json`, `task-list --run <id> --full --json` | Orca's command line | `src/worker/orca.test.ts`, `src/worker.test.ts`, `src/panel.test.ts` |
+| Project in From | read (Worker history) | host `workspace.list` and `project.list` when available | `workspace:read` | `src/worker/workspace.test.ts`, `src/worker/orca.test.ts`, `src/panel.test.ts` |
 | What a past worker ran with | action (Worker history, select a row without a route) | `orca orchestration worker-show --dispatch <id> --json` | Orca's command line | `src/worker/orca.test.ts`, `src/panel.test.ts` |
 | The tier asked for, reasons and statistics of past routes | none: not recorded by any release | — | upstream change | `src/panel.test.ts` (says "No OrcaCompass route on record") |
 | A live route (launching a worker) | none, by design | — | — | `src/worker/compass.test.ts` (never built) |
 | Unattended CLI updates | copy | `orcacompass auto-update enable` (shown, never run) | — | `src/panel.test.ts` |
 | `refresh`, `verify`, `explain`, `rejected` clean-up | none | — | — | — |
+
+### Reading status and history
+
+On 0.3.3 the Daily dry run reports the full order in top-level `buckets`. Its
+`quota.buckets` describes the chosen agent only. Each agent's first appearance sets its
+position. Other usable agents follow in status order, then unavailable agents. The panel
+computes no scores. Status and previews use cached or bundled evidence with fetch disabled
+in the CLI child. The release check is separate and asks first if checks are disabled.
+
+Every 30 seconds the panel checks whether five minutes have elapsed since the last status
+read. Only visible Agents and Routing views can refresh automatically, and any pending
+request defers the read. Refresh on Routing also reads history. History uses the registered
+workspace project or matches its project ID or the repository ID in Orca's worktree ID
+against the project list. Older hosts without `project.list` can still report a workspace's
+project. No folder name is used to fill in a missing project.
 
 ## Configuration options
 
@@ -38,10 +55,10 @@ shows a command to run yourself, *none* = not in the panel and left untouched.
 | --- | --- | --- | --- | --- | --- |
 | `allowAgents`, `denyAgents` | all agents | edit | one switch per agent; Reset clears both lists | `setup --apply` (`agents.enable`, `agents.disable`, `agents.reset`) | `src/shared/settings.test.ts` |
 | `pins` | none | edit | favorite agent and model per tier | `setup --apply` (`pins`) | `src/shared/settings.test.ts` |
-| `preferRiskLimit` | 90 | edit | slider | `setup --apply` (`preferRiskLimit`) | `src/shared/settings.test.ts` |
+| `preferRiskLimit` | 90 | edit | slider in tier preferences | `setup --apply` (`preferRiskLimit`) | `src/shared/settings.test.ts` |
 | `banModels` | none | edit | checkbox per family, plus a field for a single id | `setup --apply` (`banModels.add`, `banModels.remove`) | `src/shared/settings.test.ts` |
-| `allowNoQuotaAgents` | off | edit, with a billing warning that must be accepted | switch | `no-quota on\|off` | `src/shared/settings.test.ts`, `src/panel.test.ts` |
-| `update.mode` | `notify` | edit between `notify` and `off`; `auto` is shown when set but never turned on here | select | `update-mode notify\|off` | `src/worker/compass.test.ts` |
+| `allowNoQuotaAgents` | off | edit, with a billing warning that must be accepted | Advanced settings switch | `no-quota on\|off` | `src/shared/settings.test.ts`, `src/panel.test.ts` |
+| `update.mode` | `notify` | edit between `notify` and `off`; `auto` is shown when set but never turned on here | Advanced settings select | `update-mode notify\|off` | `src/worker/compass.test.ts` |
 | `riskThresholds.cautionPercent`, `.highPercent` | 85, 90 | read (Agents › More) | — | by hand | `src/worker/model.test.ts` |
 | `lastResortAgents` | `["opencode"]` | none | — | by hand | — |
 | `tierOverrides` | `{}` | none | — | by hand | — |
@@ -60,6 +77,9 @@ an unfamiliar key survives a save.
 
 | Scenario | Expected | Where it is exercised |
 | --- | --- | --- |
+| Status refresh | Five-minute interval, visible active tab and no pending requests | `src/panel.test.ts` |
+| Installation summary | Missing Node.js, empty, current, outdated CLI or project Skill, conflict and remote | `src/panel.test.ts` |
+| Header controls | Ask before an exception, show stale components and confirm a plan before running it | `src/panel.test.ts`, `src/worker.test.ts` |
 | Clean profile | Prerequisites explained; a confirmed first install completes | `src/panel.test.ts`, `scripts/integration.mjs` |
 | Stale project Skill beside a current global one | Only the project Skill changes | `src/worker/ops.test.ts`, `scripts/integration.mjs` |
 | Conflicting CLI paths | The conflict is shown, nothing is guessed | `src/worker/discover.test.ts`, `src/worker/state.test.ts` |
