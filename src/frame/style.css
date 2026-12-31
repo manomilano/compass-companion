@@ -160,6 +160,10 @@ hr { border: none; border-top: 1px solid var(--line); }
 .mark-failed::before, .mark-failed::after { content: ''; left: 3.5px; top: -1px; width: 2px; height: 11px; border-radius: 1px; background: currentColor; transform: rotate(45deg); }
 .mark-failed::after { transform: rotate(-45deg); }
 .mark-unsure::before { content: '?'; inset: 0; font-size: 11px; font-weight: 750; line-height: 9px; text-align: center; }
+/* One installed thing: its name and state on a line, then its facts. */
+.part { display: flex; flex-direction: column; gap: 7px; padding-top: 11px; border-top: 1px solid var(--line); }
+.part-title { font-size: 13px; font-weight: 620; }
+.segment:disabled { cursor: default; opacity: .5; }
 .filters { display: flex; flex-wrap: wrap; gap: 5px; }
 .chip { display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 2px 9px; font-size: 12px; font-weight: 550; border: 1px solid var(--line); border-radius: 20px; }
 .chip:hover { background: var(--soft); }

@@ -137,17 +137,17 @@ test('a confirmed plan runs, is followed to its end, and the state is read again
 test('selecting only the stale project copy plans only that copy', async () => {
   const panel = await open({ requests: { 'install.state': staleProjectInstall(), 'install.plan': ok(plan()) } })
   await panel.press('Setup')
-  await panel.press('Installation details')
-  await panel.toggle(/Skill · project/)
-  await panel.press('Update selected (1)')
+  await panel.press(/^What is installed/)
+  // Each copy has its own button, named for what it does to which folder.
+  await panel.press(/^Update the Skill in /)
   assert.deepEqual(panel.inputs('install.plan'), [{ workspaceKey: WORKSPACE_A, cli: false, copies: [{ key: PROJECT_COPY_KEY, agentIds: [] }], install: null }])
 })
 
 test('a CLI that is not outdated cannot be ticked for an update', async () => {
   const panel = await open()
   await panel.press('Setup')
-  await panel.press('Installation details')
-  assert.ok(!panel.sees('Update CLI'))
+  await panel.press(/^What is installed/)
+  assert.equal(panel.button('Update the CLI'), null)
 })
 
 test('a newer release updates the CLI and the Skill that follows it in one plan', async () => {
@@ -182,9 +182,8 @@ test('agent names are read from the installer before a Skill plan is built', asy
     requests: { 'install.state': () => (reads++ === 0 ? healthyInstall() : staleProjectInstall()), 'install.plan': ok(plan()) }
   })
   await panel.press('Setup')
-  await panel.press('Installation details')
-  await panel.toggle(/Skill · global/)
-  await panel.press('Reinstall selected (1)')
+  await panel.press(/^What is installed/)
+  await panel.press(/^Reinstall the Skill in /)
   const order = panel.sent.filter((item) => item.name === 'install.plan' || (item.name === 'install.state' && (item.input as { inventory: boolean }).inventory)).map((item) => item.name)
   assert.deepEqual(order, ['install.state', 'install.plan'])
 })
@@ -642,9 +641,10 @@ test('a Skill copy no update reaches is raised, with a request to hand to an age
   await panel.press('Reinstall for an agent here')
   assert.ok(panel.app.isOpen('install.details') && panel.app.isOpen('install.add'))
   assert.ok(panel.sees(/The Skill installer does not list this folder on its own/))
-  const boxes = walk(panel.tree()).filter((node) => node.tag === 'label' && /^Skill · /.test(textOf(node))).map((node) => textOf(node))
-  assert.equal(boxes.length, 1)
-  assert.match(boxes[0]!, /1\.2\.0 · Current/)
+  // Only the copy the installer can reach gets a button; the stray one is explained instead.
+  const fixes = walk(panel.tree()).filter((node) => node.tag === 'button' && /^(Reinstall|Update) the Skill in /.test(String(node.props['aria-label'])))
+  assert.equal(fixes.length, 1)
+  assert.equal(textOf(fixes[0]!), 'Reinstall')
 
   // A page refused the clipboard says so; the request stays on the page to select.
   const refused = await open({ tab: 'setup', clipboard: false, requests: { 'install.state': state } })
@@ -656,7 +656,7 @@ test('a Skill copy no update reaches is raised, with a request to hand to an age
   // Before the installer has been asked, the details say so instead of guessing who reads it.
   const unasked = await open({ tab: 'setup', requests: { 'install.state': { ...state, skills: [state.skills[0]!, { ...older, agents: null }] } } })
   await unasked.press('Reinstall for an agent here')
-  assert.ok(unasked.sees(/Not checked yet\. Load agent details/))
+  assert.ok(unasked.sees(/Not checked yet\. Press Show which agents use each copy/))
   assert.ok(!unasked.sees(/does not list this folder/))
 
   // A healthy installation shows none of it.
@@ -720,7 +720,7 @@ test('Setup: one page holds what is installed and the settings, and a missing CL
   const panel = await open({ tab: 'setup' })
   assert.ok(panel.sees(/Shared by all projects/))
   assert.ok(panel.sees('Which agents can take work?'))
-  assert.ok(panel.button('Installation details'))
+  assert.ok(panel.button(/^What is installed/))
   assert.equal(panel.inputs('settings.read').length, 1)
   const clean = await open({ requests: { 'install.state': cleanInstall() } })
   assert.equal(clean.app.state.tab, 'setup')
@@ -928,7 +928,9 @@ test('Settings: Preview effect asks OrcaCompass and changes nothing', async () =
 
 test('Settings: checking for releases is a switch, and unattended updates are never turned on here', async () => {
   const panel = await open({ tab: 'setup', requests: { 'settings.read': ok(settingsSnapshot()) } })
-  await panel.press('Advanced settings')
+  // The title asks the question and already gives the answer.
+  assert.equal(panel.button('Advanced settings'), null)
+  await panel.press('Check for new releases? (Daily)')
   // Two choices are a switch, not a list to open.
   assert.ok(!walk(panel.tree()).some((node) => node.tag === 'select' && walk(node).some((option) => /once a day|Never/.test(textOf(option)))))
   assert.equal(panel.checked('Check about once a day'), true)
@@ -938,6 +940,7 @@ test('Settings: checking for releases is a switch, and unattended updates are ne
 
   await panel.toggle('Check about once a day')
   assert.equal(panel.app.state.draft?.updateMode, 'off')
+  assert.ok(panel.button('Check for new releases? (Off)'))
   assert.ok(panel.sees('1 change not applied yet'))
   await panel.toggle('Check about once a day')
   assert.equal(panel.app.state.draft?.updateMode, 'notify')
@@ -948,7 +951,7 @@ test('Settings: unattended updates that are on can be switched off, and back bef
   const saved = settingsSnapshot()
   saved.values.updateMode = 'auto'
   const panel = await open({ tab: 'setup', requests: { 'settings.read': ok(saved) } })
-  await panel.press('Advanced settings')
+  await panel.press('Check for new releases? (Daily, installs unattended)')
   assert.equal(panel.checked('Check about once a day'), true)
   assert.equal(panel.checked('Install new releases unattended'), true)
   assert.ok(panel.sees(/installs it by itself/))
@@ -974,8 +977,9 @@ test('Settings: unattended updates that are on can be switched off, and back bef
 
 test('Settings: a billed route cannot be saved before it is acknowledged', async () => {
   const panel = await open({ tab: 'setup', requests: { 'settings.read': ok(settingsSnapshot()), 'settings.save': ok({ snapshot: settingsSnapshot(), notes: [] }) } })
-  await panel.press('Advanced settings')
+  await panel.press('Use accounts with unknown usage? (No)')
   await panel.toggle('Allow accounts without quota data')
+  assert.ok(panel.button('Use accounts with unknown usage? (Yes)'))
   assert.ok(panel.titled('This can lead to billed usage'))
   await assert.rejects(panel.press('Save'))
   assert.ok(!panel.names().includes('settings.save'), 'Save is not available before the acknowledgement')
@@ -1001,8 +1005,7 @@ test('Settings: a change made outside the panel is reported and the draft is kep
 
 test('Settings: Reset asks first and only proposes a draft', async () => {
   const panel = await open({ tab: 'setup', requests: { 'settings.read': ok(settingsSnapshot()) } })
-  await panel.press('Advanced settings')
-  await panel.press('Reset to defaults…')
+  await panel.press('Reset routing preferences…')
   assert.ok(panel.titled('Reset routing preferences?'))
   assert.ok(!panel.sees(/not applied yet/))
   await panel.press('Reset')
@@ -1030,10 +1033,22 @@ test('Install summarizes each scope without a table and hides locations until it
   assert.ok(panel.sees(/Skill All projects/))
   assert.ok(!panel.sees(/node_modules/))
   assert.ok(!walk(panel.tree()).some((node) => node.tag === 'table'))
-  await panel.press('Installation details')
+  await panel.press(/^What is installed/)
   assert.ok(panel.sees(/node_modules/))
-  assert.ok(panel.button('Load agent details'))
-  assert.ok(panel.button('Add the Skill for an agent'))
+  // The two parts are named and explained before their facts.
+  assert.ok(panel.sees(/OrcaCompass has two parts/))
+  assert.ok(panel.sees('Command-line tool (CLI)'))
+  assert.ok(panel.sees('Skill for every project'))
+  assert.ok(panel.sees('Also on this computer'))
+  assert.ok(!walk(panel.tree()).some((node) => node.tag === 'label' && /^Skill · /.test(textOf(node))))
+  assert.ok(panel.button(/^(Show which agents use each copy|Refresh agent names)$/))
+  assert.ok(panel.button('Install the Skill for another agent'))
+  // Two places to install to are two buttons, not a list.
+  await panel.press('Install the Skill for another agent')
+  const places = walk(panel.tree()).filter((node) => node.props.role === 'radio' && /segment/.test(String(node.props.class)) && /project/.test(textOf(node))).map((node) => [textOf(node), node.props['aria-checked']])
+  assert.deepEqual(places, [['Every project', 'true'], ['Only sample-project', 'false']])
+  await panel.press('Only sample-project')
+  assert.equal(panel.app.state.newScope, 'project')
   const computer = await open({ tab: 'setup', requests: { 'install.state': { ...current, skills: [], knownAgents: null, workspace: { key: 'none', name: null, location: 'none', note: null } } } })
   assert.ok(computer.sees('This computer only'))
   assert.ok(computer.sees(/Skill Not installed/))
@@ -1155,9 +1170,9 @@ test('unsupported commands stay hidden and older releases can still show status'
   } })
   assert.ok(!panel.button('Update'))
   await panel.press('Setup')
-  await panel.press('Installation details')
+  await panel.press(/^What is installed/)
   assert.ok(panel.sees(/does not support installing individual Skills/))
-  assert.ok(!panel.button('Add the Skill for an agent'))
+  assert.ok(!panel.button('Install the Skill for another agent'))
   await panel.press('Models')
   await panel.press(PICKS)
   assert.ok(panel.sees(/does not support dry runs/))

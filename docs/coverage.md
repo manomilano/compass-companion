@@ -14,7 +14,7 @@ shows a command to run yourself, *none* = not in the panel and left untouched.
 | Find the CLI, its version and conflicts | read (Setup) | search path scan, `orcacompass --version` | any | `src/worker/discover.test.ts`, `src/worker/state.test.ts` |
 | Skill copies by scope, version and state | read (Setup) | filesystem scan of agent folders, compared with the Skill bundled in the CLI | any | `src/worker/skills.test.ts` |
 | Agents that use each copy | read (Setup, on request) | `npx -y skills@1 list [--global] --json` | npx | `src/worker/skills.test.ts`, `src/worker/state.test.ts` |
-| Check for a newer release | action (top bar or Setup › Installation details) | `orcacompass update --check --json` | `update --check` | `src/worker/compass.test.ts`, `src/panel.test.ts` |
+| Check for a newer release | action (top bar or Setup › What is installed, and where?) | `orcacompass update --check --json` | `update --check` | `src/worker/compass.test.ts`, `src/panel.test.ts` |
 | Install or update the CLI | confirmed action (top bar or Setup) | `npm install -g orcacompass@<version>` | npm | `src/worker/ops.test.ts`, `scripts/integration.mjs` |
 | Install, update or repair a Skill | confirmed action (top bar or Setup) | `orcacompass install --skill-only [--global] --yes --agent <id>` | `--skill-only` | `src/worker/ops.test.ts`, `scripts/integration.mjs` |
 | Agents and their usage windows | read (Agents) | `orcacompass status --json` | `status --json` | `src/worker/model.test.ts`, `src/panel.test.ts` |
@@ -60,8 +60,8 @@ project. No folder name is used to fill in a missing project.
 | `pins` | none | edit | favorite agent and model per tier | `setup --apply` (`pins`) | `src/shared/settings.test.ts` |
 | `preferRiskLimit` | 90 | edit | slider in tier preferences | `setup --apply` (`preferRiskLimit`) | `src/shared/settings.test.ts` |
 | `banModels` | none | edit | checkbox per family, plus a list of the models from `ranking` and the tier options to pick a single one | `setup --apply` (`banModels.add`, `banModels.remove`) | `src/shared/settings.test.ts`, `src/panel.test.ts` |
-| `allowNoQuotaAgents` | off | edit, with a billing warning that must be accepted | Advanced settings switch | `no-quota on\|off` | `src/shared/settings.test.ts`, `src/panel.test.ts` |
-| `update.mode` | `notify` | edit between `notify` and `off`; `auto` is shown when set but never turned on here | Advanced settings select | `update-mode notify\|off` | `src/worker/compass.test.ts` |
+| `allowNoQuotaAgents` | off | edit, with a billing warning that must be accepted | switch under Use accounts with unknown usage? | `no-quota on\|off` | `src/shared/settings.test.ts`, `src/panel.test.ts` |
+| `update.mode` | `notify` | edit between `notify` and `off`; `auto` is shown when set, can be turned off, and is never turned on here | switches under Check for new releases? | `update-mode notify\|off` | `src/worker/compass.test.ts` |
 | `riskThresholds.cautionPercent`, `.highPercent` | 85, 90 | read (Agents › More) | — | by hand | `src/worker/model.test.ts` |
 | `lastResortAgents` | `["opencode"]` | none | — | by hand | — |
 | `tierOverrides` | `{}` | none | — | by hand | — |

@@ -30,7 +30,7 @@ when you pick them yourself. Review the agents, scope, target and exact commands
 | **Agents** | Routing agents first, with usage and resets. Select an agent for all its windows. Missing readings say *Unknown*. Quieter rows explain why an agent is unavailable. |
 | **Models** | Every model your agents can run, strongest first as OrcaCompass ranks them for **Coding**, **Agentic** or **Reasoning** work, with its tier from Light to Frontier. Search by model, agent or tier. Select a model for all three scores. **What OrcaCompass would pick right now** shows each tier’s route, a dry run per tier and **Try your own needs**. |
 | **History** | The workers Orca launched: each request with the project it worked in. Select a worker for the workspace, caller when reported, task excerpt, Run, model and any route still on record. |
-| **Setup** | The focused project or computer-wide scope, CLI version and Skill coverage, then the settings: agents, favorites by tier, a usage limit and blocked models. **Advanced settings** holds release checks, accounts without quota data and Reset. An edit is a draft: while it is not saved, a bar stays at the bottom of every tab with the number of changes, **Save** and **Discard**, and the Setup tab carries a dot. The bar opens to show what changed. **Installation details** holds paths, tool versions, agent inventory, adding agents, and updating or reinstalling single copies. |
+| **Setup** | The focused project or computer-wide scope, CLI version and Skill coverage, then the settings: agents, favorites by tier, a usage limit and blocked models. Two more questions, each with its answer in the title, hold accounts with unknown usage and release checks, and **Reset routing preferences** sits below them. An edit is a draft: while it is not saved, a bar stays at the bottom of every tab with the number of changes, **Save** and **Discard**, and the Setup tab carries a dot. The bar opens to show what changed. **What is installed, and where?** explains the CLI and the Skill, lists each with its version, folder and state, and holds the agent inventory, installing for another agent, and updating or reinstalling a single copy. |
 
 The ranking is one `orcacompass ranking` read per axis, kept until you press Refresh. Its
 order and scores are OrcaCompass's; a model it has no scores for is listed as *Unranked*, never
@@ -49,7 +49,7 @@ pick differently because its needs and your preferences also matter.
 - It never installs or updates anything when the panel opens, and never turns on unattended
   updates. Every change is a plan you confirm first.
 - Opening the panel contacts no network service. The panel checks npm for releases only when you press
-  **Check for updates** or **Check CLI release** in Details. Status and dry runs use cached
+  **Check for updates** or **Check CLI release** under **What is installed, and where?**. Status and dry runs use cached
   or bundled model evidence. Listing agents and preparing Skill changes can run npx, which
   may contact npm. Confirmed installs, repairs and updates can download packages.
 - It does not route, score, compute quota or validate preferences itself. Those stay in

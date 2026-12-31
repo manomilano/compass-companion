@@ -1,8 +1,8 @@
 import type { InstallState, OperationState, Plan, SkillCopy } from '../../shared/types.ts'
 import { strayCopies, type App } from '../app.ts'
-import { orUnknown, OUTCOME_LABEL, OUTCOME_TONE, STATUS_LABEL } from '../format.ts'
+import { orUnknown, OUTCOME_LABEL, OUTCOME_TONE, STATUS_LABEL, STATUS_TONE } from '../format.ts'
 import { h, type VNode } from '../vnode.ts'
-import { actions, badge, busy, button, callout, checkbox, code, disclosure, failureNote, keyValues, muted, relative, select, skeleton } from './parts.ts'
+import { actions, badge, busy, button, callout, checkbox, code, disclosure, failureNote, keyValues, muted, relative, skeleton } from './parts.ts'
 
 function planCard(app: App, value: Plan): VNode {
   return h(
@@ -57,14 +57,17 @@ function addAgents(app: App, state: InstallState, locked: boolean): VNode {
   return h(
     'div',
     { class: 'stack' },
-    select(
-      'Where',
-      scope,
-      [
-        { value: 'global', label: 'Every project (global)' },
-        { value: 'project', label: projectReady ? `Only ${state.workspace.name ?? 'this project'}` : 'This project (unavailable)', disabled: !projectReady }
-      ],
-      (value) => app.set({ newScope: value === 'project' ? 'project' : 'global' })
+    // Two places, so two buttons side by side rather than a list to open.
+    h(
+      'div',
+      { class: 'field' },
+      h('span', { class: 'field-label' }, 'Install it for'),
+      h(
+        'div',
+        { class: 'segments', role: 'radiogroup', 'aria-label': 'Install it for' },
+        h('button', { type: 'button', role: 'radio', class: 'segment', 'aria-checked': String(scope === 'global'), onclick: () => app.set({ newScope: 'global' }) }, 'Every project'),
+        h('button', { type: 'button', role: 'radio', class: 'segment', 'aria-checked': String(scope === 'project'), disabled: !projectReady, title: projectReady ? undefined : 'Focus a project on this computer first', onclick: () => app.set({ newScope: 'project' }) }, projectReady ? `Only ${state.workspace.name ?? 'this project'}` : 'This project only')
+      )
     ),
     agents === null
       ? actions(button('List my agents', { kind: !cliMissing && !state.skills.length ? 'primary' : 'plain', small: true, disabled: locked || !ready, title: 'Runs the Skill installer through npx, which may contact npm', onPress: () => app.loadInstall(true) }))
@@ -81,54 +84,73 @@ function addAgents(app: App, state: InstallState, locked: boolean): VNode {
   )
 }
 
+/** One installed thing: what it is, how it stands, its facts and what can be done with it. */
+function part(title: string, status: VNode | null, note: string | null, facts: Parameters<typeof keyValues>[0], action: VNode | null): VNode {
+  return h('section', { class: 'part' }, h('div', { class: 'between' }, h('h3', { class: 'part-title' }, title), status), note ? muted(note) : null, keyValues(facts), action)
+}
+
 function details(app: App, state: InstallState, locked: boolean): VNode {
-  const { selected, now } = app.state
-  const choose = (key: string, label: string) => checkbox(label, selected.includes(key),
-    (on) => app.set({ selected: on ? [...selected, key] : selected.filter((item) => item !== key) }), { disabled: locked })
-  const current = selected.every((key) => state.skills.find((copy) => `copy|${copy.key}` === key)?.status === 'current')
+  const { now } = app.state
   const missing = state.cli.status === 'missing'
   const release = state.update
   const canInstall = app.state.capabilities?.skillOnlyInstall
-  const tools = state.prerequisites.map((item) => `${item.name === 'node' ? 'Node.js' : item.name} ${item.version ?? 'not found'}`).join(' · ')
+  // One thing at a time: the plan that follows names exactly what the button said.
+  const review = (key: string) => {
+    app.set({ selected: [key] })
+    void app.reviewSelected()
+  }
+  const named = state.skills.every((copy) => copy.agents !== null)
   return h(
     'div',
     { class: 'stack' },
-    !missing ? muted(state.cli.statusText) : null,
-    release.lastCheckAt !== null ? muted('Last release check ', relative(release.lastCheckAt, now)) : null,
+    muted('OrcaCompass has two parts. The command-line tool (CLI) chooses the routes. The Skill is the set of instructions a coding agent reads to use it, and each agent keeps a copy. Both should be the same version.'),
+    state.cli.installs.map((install) =>
+      part(
+        install.active ? 'Command-line tool (CLI)' : 'Another CLI on the search path',
+        // Unknown here only means no release has been compared yet, which the line below says in full.
+        install.active ? badge(STATUS_TONE[state.cli.status], state.cli.status === 'unknown' ? 'Not checked yet' : STATUS_LABEL[state.cli.status]) : null,
+        install.active ? state.cli.statusText : 'Not the one that runs. Two CLIs can answer with different versions.',
+        [
+          { label: 'Version', value: orUnknown(install.version) },
+          { label: 'Folder', value: install.location, mono: true, hint: 'Where this CLI is on this computer' },
+          ...(install.active && release.lastCheckAt !== null ? [{ label: 'Last check', value: relative(release.lastCheckAt, now), hint: 'When the CLI last looked for a newer release' }] : [])
+        ],
+        install.active && state.cli.status === 'stale' ? actions(button('Update the CLI', { small: true, disabled: locked, onPress: () => review('cli') })) : null
+      )
+    ),
     release.lastError ? muted(release.lastError) : null,
     app.updateKeys(state).length && app.state.capabilities?.updateCheck
       ? actions(button('Check CLI release', { small: true, disabled: locked || app.state.confirmCheck, onPress: () => app.requestCheck() })) : null,
     !missing && app.state.capabilities && !app.state.capabilities.updateCheck ? muted('This CLI does not support checking for updates.') : null,
     !missing && !canInstall ? muted('This CLI does not support installing individual Skills.') : null,
     state.warnings.map((warning) => muted(warning)),
-    state.cli.status === 'stale' ? choose('cli', 'Update CLI') : null,
-    state.cli.installs.map((install) => [
-      h('h3', { class: 'sub' }, install.active ? 'CLI' : 'Another CLI on the search path'),
-      keyValues([
-        { label: 'Location', value: install.location, mono: true },
-        { label: 'Version', value: orUnknown(install.version) }
-      ])
-    ]),
-    state.skills.map((copy) => [
-      // A copy the installer links to no agent cannot be reinstalled by key, so it is not offered for selection.
-      missing || !canInstall || copy.agents?.length === 0
-        ? h('h3', { class: 'sub' }, `Skill · ${copy.scope} · ${copy.version ?? 'Unknown'}`)
-        : choose(`copy|${copy.key}`, `Skill · ${copy.scope} · ${copy.version ?? 'Unknown'} · ${STATUS_LABEL[copy.status]}`),
-      keyValues([
-        { label: 'Location', value: copy.location, mono: true },
-        { label: 'Folders', value: copy.folders.join(', ') },
-        ...(copy.agents?.length ? [{ label: 'Agents', value: copy.agents.map((agent) => agent.name).join(', ') }] : []),
-        { label: 'State', value: copy.statusText },
-        ...(copy.agents?.length === 0 ? [{ label: 'Used by', value: 'The Skill installer does not list this folder on its own, so nothing here updates it. An agent that reads this folder directly still loads this copy: check before removing it.' }] : []),
-        ...(!copy.agents && !['current', 'stale'].includes(copy.status) ? [{ label: 'Used by', value: 'Not checked yet. Load agent details to see which agents the Skill installer links to this folder.' }] : []),
-        ...(copy.overlap ? [{ label: 'Note', value: 'Also installed in the other scope; which one the agent loads is not verified' }] : [])
-      ])
-    ]),
-    selected.length ? actions(button(`${current ? 'Reinstall' : 'Update'} selected (${selected.length})`, { disabled: locked, onPress: () => app.reviewSelected() })) : null,
-    !missing && state.skills.length ? actions(button('Load agent details', { title: 'Uses npx and may contact npm', disabled: locked, onPress: () => app.loadInstall(true) })) : null,
+    state.skills.map((copy) => {
+      // A copy the installer links to no agent cannot be reinstalled by key, so no button is offered for it.
+      const fixable = !missing && canInstall && copy.agents?.length !== 0
+      const verb = copy.status === 'current' ? 'Reinstall' : 'Update'
+      return part(
+        copy.scope === 'global' ? 'Skill for every project' : 'Skill for this project only',
+        badge(STATUS_TONE[copy.status], STATUS_LABEL[copy.status]),
+        copy.statusText,
+        [
+          { label: 'Version', value: orUnknown(copy.version) },
+          { label: 'Folder', value: copy.location, mono: true, hint: 'Where this copy of the Skill is on this computer' },
+          { label: 'Shared with', value: copy.folders.join(', '), hint: 'The agent folders that hold this copy or link to it' },
+          ...(copy.agents?.length ? [{ label: 'Used by', value: copy.agents.map((agent) => agent.name).join(', '), hint: 'The agents the Skill installer lists for this copy' }] : []),
+          ...(copy.agents?.length === 0 ? [{ label: 'Used by', value: 'The Skill installer does not list this folder on its own, so nothing here updates it. An agent that reads this folder directly still loads this copy: check before removing it.' }] : []),
+          ...(!copy.agents && !['current', 'stale'].includes(copy.status) ? [{ label: 'Used by', value: 'Not checked yet. Press Show which agents use each copy to see which agents the Skill installer links to this folder.' }] : []),
+          ...(copy.overlap ? [{ label: 'Note', value: 'Also installed in the other scope; which one the agent loads is not verified' }] : [])
+        ],
+        fixable ? actions(button(verb, { small: true, disabled: locked, label: `${verb} the Skill in ${copy.location}`, title: copy.status === 'current' ? 'Installs this copy again from the installed CLI' : 'Replaces this copy with the Skill from the installed CLI', onPress: () => review(`copy|${copy.key}`) })) : null
+      )
+    }),
+    !missing && state.skills.length ? actions(button(named ? 'Refresh agent names' : 'Show which agents use each copy', { small: true, title: 'Asks the Skill installer through npx, which may contact npm', disabled: locked, onPress: () => app.loadInstall(true) })) : null,
     state.inventoryNote ? muted(state.inventoryNote) : null,
-    missing || (canInstall && state.skills.length) ? disclosure(app, 'install.add', missing ? 'Include the Skill' : 'Add the Skill for an agent', () => addAgents(app, state, locked)) : null,
-    muted(`${tools} · Compass Companion ${state.pluginVersion}${state.update.configuredMode ? ` · update checks: ${state.update.configuredMode}` : ''}`)
+    missing || (canInstall && state.skills.length) ? disclosure(app, 'install.add', missing ? 'Include the Skill' : 'Install the Skill for another agent', () => addAgents(app, state, locked)) : null,
+    part('Also on this computer', null, null, [
+      ...state.prerequisites.map((item) => ({ label: item.name === 'node' ? 'Node.js' : item.name, value: item.version ?? 'Not found', hint: 'OrcaCompass and its installer need it' })),
+      { label: 'This panel', value: `Compass Companion ${state.pluginVersion}` }
+    ], null)
   )
 }
 
@@ -249,5 +271,5 @@ export function installDetails(app: App): VNode | null {
   const { installState: state, installBusy, plan, operation } = app.state
   if (!state) return null
   const locked = installBusy !== null || operation?.status === 'running' || !!plan
-  return disclosure(app, 'install.details', 'Installation details', () => details(app, state, locked))
+  return disclosure(app, 'install.details', 'What is installed, and where?', () => details(app, state, locked))
 }

@@ -198,7 +198,6 @@ export function pendingBar(app: App): VNode | null {
 function releaseChecks(app: App, unattended: boolean, mode: string): (VNode | null)[] {
   const set = (next: string) => app.editDraft((current) => ({ ...current, updateMode: next }))
   return [
-    sectionLabel('Check for new releases automatically?'),
     muted(mode === 'auto' ? 'About once a day the CLI checks for a new release and installs it by itself.' : 'About once a day the CLI checks for a new release and tells you. It installs nothing by itself.'),
     // Switching back on returns to what is saved, so the change is undone rather than replaced.
     checkbox('Check about once a day', mode !== 'off', (on) => set(on ? (unattended ? 'auto' : 'notify') : 'off'), { switch: true }),
@@ -243,20 +242,22 @@ export function settingsSections(app: App): VNode {
       muted('When usage reaches this limit, OrcaCompass can choose another agent.')
     ]),
     blockedModels(app, base, values),
-    disclosure(app, 'settings.advanced', 'Advanced settings', () => [
-      sectionLabel('Allow accounts with unknown usage?'),
-      muted('These accounts may charge per use.'),
-      checkbox('Allow accounts without quota data', values.noQuota === true, (on) => app.editDraft((current) => ({ ...current, noQuota: on })), { switch: true, disabled: values.noQuota === null }),
-      values.updateMode === null ? null : releaseChecks(app, base.values.updateMode === 'auto', values.updateMode),
-      confirmReset
-        ? callout(
-            'warning',
-            'Reset routing preferences?',
-            h('p', null, 'All agents on, no favorites, nothing blocked. You still save it yourself.'),
-            actions(button('Reset', { small: true, kind: 'danger', onPress: () => app.resetDraft() }), button('Keep', { small: true, kind: 'ghost', onPress: () => app.set({ confirmReset: false }) }))
-          )
-        : actions(button('Reset to defaults…', { small: true, disabled: settingsBusy !== null, onPress: () => app.set({ confirmReset: true }) }))
+    // Each choice sits under the question it answers, with the answer in the title.
+    disclosure(app, 'settings.unknownUsage', `Use accounts with unknown usage? (${values.noQuota === null ? 'Unknown' : values.noQuota ? 'Yes' : 'No'})`, () => [
+      muted('Some accounts report no usage to Orca, so OrcaCompass cannot tell how full they are. It skips them unless you allow them here. They may charge per use.'),
+      checkbox('Allow accounts without quota data', values.noQuota === true, (on) => app.editDraft((current) => ({ ...current, noQuota: on })), { switch: true, disabled: values.noQuota === null })
     ]),
+    values.updateMode === null
+      ? null
+      : disclosure(app, 'settings.releases', `Check for new releases? (${values.updateMode === 'off' ? 'Off' : values.updateMode === 'auto' ? 'Daily, installs unattended' : 'Daily'})`, () => releaseChecks(app, base.values.updateMode === 'auto', values.updateMode!)),
+    confirmReset
+      ? callout(
+          'warning',
+          'Reset routing preferences?',
+          h('p', null, 'All agents on, no favorites, nothing blocked. You still save it yourself.'),
+          actions(button('Reset', { small: true, kind: 'danger', onPress: () => app.resetDraft() }), button('Keep', { small: true, kind: 'ghost', onPress: () => app.set({ confirmReset: false }) }))
+        )
+      : actions(button('Reset routing preferences…', { small: true, title: 'All agents on, no favorites, nothing blocked. Nothing changes until you save.', disabled: settingsBusy !== null, onPress: () => app.set({ confirmReset: true }) })),
     muted(dirty ? 'Not applied yet. Save or Discard in the bar below.' : 'Nothing changes until you press Save. Saved settings apply to all projects.')
   )
 }

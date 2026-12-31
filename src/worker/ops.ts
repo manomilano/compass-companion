@@ -122,7 +122,7 @@ export class Operations {
     for (const selection of request.copies) {
       const copy = state.skills.find((candidate) => candidate.key === selection.key)
       if (!copy) return fail('stale_plan', 'A selected Skill copy is no longer there. Press Refresh and choose again.')
-      if (copy.agents === null) return fail('invalid_input', 'Load agent details first, so the operation names exactly the agents it changes.')
+      if (copy.agents === null) return fail('invalid_input', 'Show which agents use each copy first, so the operation names exactly the agents it changes.')
       const chosen = selection.agentIds.length ? selection.agentIds : copy.agents.map((agent) => agent.id)
       if (!chosen.length) return fail('invalid_input', 'The Skill installer lists no agent for this copy. Install the Skill for an agent instead.')
       const warnings: string[] = []

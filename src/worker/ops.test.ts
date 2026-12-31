@@ -426,7 +426,7 @@ test('a plan is refused, with nothing run, when it cannot name a safe and curren
   await refusal(base, 'invalid_input', /Nothing was selected/)
   await refusal({ ...base, workspaceKey: 'ws-other' }, 'stale_plan', /focused workspace changed/)
   await refusal({ ...base, cli: true }, 'invalid_input', /Press Check for updates first/)
-  await refusal({ ...base, copies: [{ key, agentIds: ['example-agent'] }] }, 'invalid_input', /Load agent details first/)
+  await refusal({ ...base, copies: [{ key, agentIds: ['example-agent'] }] }, 'invalid_input', /Show which agents use each copy first/)
   await refusal({ ...base, copies: [{ key: 'global:0000000000000000', agentIds: [] }] }, 'stale_plan', /no longer there/)
   await refusal({ ...base, install: { scope: 'global', agentIds: [] } }, 'invalid_input', /at least one agent/)
 

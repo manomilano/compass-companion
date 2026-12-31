@@ -39,6 +39,8 @@ export interface ButtonOptions {
   small?: boolean
   disabled?: boolean
   title?: string
+  /** The name read out when the words on the button are not enough to tell it from its twins. */
+  label?: string
   onPress: () => unknown
 }
 
@@ -50,6 +52,7 @@ export function button(label: string, options: ButtonOptions): VNode {
       class: `btn btn-${options.kind ?? 'plain'}${options.small ? ' btn-small' : ''}`,
       disabled: options.disabled === true,
       title: options.title,
+      'aria-label': options.label,
       onclick: () => void options.onPress()
     },
     label

@@ -78,7 +78,7 @@ export class InstallReader {
     }
     this.inventory.global = await list('global', this.sys.home)
     this.inventory.project = workspace.path ? await list('project', workspace.path) : null
-    this.inventoryNote = this.inventory.global === null ? 'The Skill installer did not answer, so agent details are unavailable. Press Load agent details to retry.' : null
+    this.inventoryNote = this.inventory.global === null ? 'The Skill installer did not answer, so agent details are unavailable. Press Show which agents use each copy to retry.' : null
   }
 
   async read(workspace: ActiveWorkspace, signal?: AbortSignal): Promise<Snapshot> {
