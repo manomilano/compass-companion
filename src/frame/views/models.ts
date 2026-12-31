@@ -28,22 +28,21 @@ export function matches(model: RankedModel, axis: Axis, query: string): boolean 
   return words.every((word) => text.includes(word))
 }
 
-const TIER_ORDER = ['light', 'daily', 'advanced', 'frontier']
 const COST_ORDER = ['economy', 'standard', 'premium', 'xpremium']
 
 /**
  * The list in the order asked for. Strongest first is OrcaCompass's order and is kept as given.
  * Otherwise rows keep that order among equals, and a model with no value for the column stays at
- * the end whichever way the column runs: unknown is neither the cheapest nor the weakest.
+ * the end whichever way the column runs: unknown is neither the cheapest nor the weakest. The
+ * tier follows from the score, so the score column already orders by it.
  */
 export function ordered(models: RankedModel[], axis: Axis, sort: ModelSort): RankedModel[] {
   if (sort.by === 'score' && sort.direction === 'descending') return models
-  const place = (name: string | null, names: string[]): number | null => {
-    const index = name === null ? -1 : names.indexOf(name.toLowerCase())
+  const cost = (name: string | null): number | null => {
+    const index = name === null ? -1 : COST_ORDER.indexOf(name.toLowerCase())
     return index === -1 ? null : index
   }
-  const value = (model: RankedModel): number | null =>
-    sort.by === 'score' ? model.axes[axis].score : sort.by === 'tier' ? place(model.axes[axis].band, TIER_ORDER) : place(model.costTier, COST_ORDER)
+  const value = (model: RankedModel): number | null => (sort.by === 'score' ? model.axes[axis].score : cost(model.costTier))
   const turn = sort.direction === 'ascending' ? 1 : -1
   return models
     .map((model, index) => ({ model, index, value: value(model) }))
@@ -55,7 +54,6 @@ export function ordered(models: RankedModel[], axis: Axis, sort: ModelSort): Ran
 function orderWords(axis: Axis, sort: ModelSort): string {
   const up = sort.direction === 'ascending'
   if (sort.by === 'cost') return up ? 'cheapest first' : 'most expensive first'
-  if (sort.by === 'tier') return up ? `lowest ${AXIS_LABEL[axis].toLowerCase()} tier first` : `highest ${AXIS_LABEL[axis].toLowerCase()} tier first`
   return up ? `weakest first on ${AXIS_LABEL[axis].toLowerCase()}` : `strongest first on ${AXIS_LABEL[axis].toLowerCase()}`
 }
 
@@ -112,7 +110,7 @@ function list(app: App, data: ModelRanking): (VNode | null)[] {
       columns: [
         { key: 'model', label: 'Model' },
         // The same Light to Frontier names a job's tier uses in Setup and in the picks below.
-        { key: 'band', label: 'Tier', class: 'band', sort: sortBy('tier', 'Order by tier') },
+        { key: 'band', label: 'Tier', class: 'band' },
         { key: 'score', label: AXIS_LABEL[axis], class: 'num', sort: sortBy('score', `Order by ${AXIS_LABEL[axis].toLowerCase()} score`) },
         { key: 'cost', label: 'Cost', class: 'cost-col', sort: sortBy('cost', 'Order by cost') }
       ],

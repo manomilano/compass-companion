@@ -29,7 +29,7 @@ import type {
 
 export const STATUS_INTERVAL = 5 * 60_000
 /** What the Models table is ordered by. `score` strongest first is OrcaCompass's own order. */
-export type ModelSort = { by: 'score' | 'tier' | 'cost'; direction: 'ascending' | 'descending' }
+export type ModelSort = { by: 'score' | 'cost'; direction: 'ascending' | 'descending' }
 export const TAB_IDS = ['overview', 'models', 'history', 'setup'] as const
 /** The section of the Models tab that shows where each tier would go right now. */
 export const PICKS = 'models.picks'
