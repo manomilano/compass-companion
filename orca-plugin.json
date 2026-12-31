@@ -22,8 +22,7 @@
         "id": "companion",
         "title": "Compass Companion",
         "icon": "gauge",
-        "entry": "src/panel.tsx",
-        "ui": "components"
+        "entry": "src/frame/index.html"
       }
     ]
   },

@@ -67,7 +67,8 @@ orca plugin open local.compass-companion       # show the panel in the right sid
 orca plugin dev unload local.compass-companion # remove it again
 ```
 
-There is no compile step: Orca loads the TypeScript sources directly. `npm run build` copies an
+There is no compile step: Orca loads the TypeScript sources directly, in the worker and in the
+panel's page alike. `npm run build` copies an
 allowlist of runtime files to `dist/compass-companion` and audits the result (no tests,
 fixtures, notes, source maps, private paths, addresses or keys).
 
@@ -78,7 +79,7 @@ fixtures, notes, source maps, private paths, addresses or keys).
 | `npm run types` | Regenerates the Orca typings in `.orca/types` |
 | `npm run typecheck` | `tsc` over `src` |
 | `npm test` | Unit and panel tests (`orca plugin test`) |
-| `npm run check` | Renders the panel and worker on a stand-in host, once per scenario |
+| `npm run check` | Orca's own check of the manifest and what it contributes |
 | `npm run build` | Allowlist build and audit into `dist/compass-companion` |
 | `npm run art` | Renders the listing icon and cover from `art/` into `assets/` (needs Chrome or Edge) |
 | `npm run integration` | Optional: exercises settings and installation with the real CLI in a throwaway profile (downloads from npm) |
@@ -87,8 +88,10 @@ Layout:
 
 ```text
 orca-plugin.json     manifest (id compass-companion)
-src/panel.tsx        the panel: draws only
-src/ui/              tabs, panel state and actions
+src/frame/           the panel: a page of its own (index.html, style.css, fonts, the mark)
+src/frame/app.ts     panel state and the actions that change it
+src/frame/views/     the masthead, the tabs and each tab's view, as plain view trees
+src/frame/dom.ts     draws a view tree into the page and patches it on the next draw
 src/worker.ts        worker entry: registers the request handlers
 src/worker/          discovery, Skill inventory, the OrcaCompass adapter, operations, redaction
 src/shared/          view models and pure logic shared by both sides
@@ -101,14 +104,21 @@ docs/coverage.md     which OrcaCompass option maps to which control, command and
 
 ### Look
 
-The panel is drawn only with Orca's own components, so it follows the app's theme and cannot
-carry colours, fonts or images of its own. What it borrows from the OrcaCompass site is the
-structure: a route written as `agent · model · effort`, short uppercase labels over each group,
-and framed cards. The site's colours and typefaces appear in the listing icon and cover. The
-mark in both is the OrcaCompass project's own (`art/brand/mark.svg`, copied unchanged), used
-with that project's permission; it stays the project's and is not relicensed here. The typefaces
-used to render the two images (Bangers and JetBrains Mono, both under the SIL Open Font License)
-are development dependencies and are not shipped.
+The panel is an HTML page in Orca's sidebar, not a set of Orca's stock components, so it can
+carry the look of the OrcaCompass site: deep-water background, foam text, ink frames with hard
+shadows, small uppercase labels in the code face, and gold for the route, written as
+`agent · model · effort`. It follows Orca's light and dark setting; the masthead stays dark in
+both. Status is always written in words beside its colour, every control works from the
+keyboard, and focus is shown with a gold ring.
+
+The mark in the masthead, the listing icon and the cover is the OrcaCompass project's own
+(`art/brand/mark.svg`, copied unchanged to `src/frame/mark.svg`), used with that project's
+permission; it stays the project's and is not relicensed here.
+
+The two typefaces, Bangers and JetBrains Mono, are shipped with the panel as WOFF2 files under
+the SIL Open Font License 1.1; each licence text sits beside them in `src/frame/fonts/`. They
+are copied from the `@fontsource` development dependencies, which also render the listing
+images. Nothing is fetched from the network: fonts, styles and the mark are all in the plugin.
 
 ### Conventions
 

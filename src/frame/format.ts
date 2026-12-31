@@ -136,3 +136,28 @@ export function failureTitle(error: Failure): string {
       return 'OrcaCompass did not answer as expected'
   }
 }
+
+function span(ms: number): { count: number; unit: 'min' | 'h' | 'd' } {
+  const minutes = Math.max(1, Math.round(ms / 60_000))
+  if (minutes < 60) return { count: minutes, unit: 'min' }
+  const hours = Math.round(minutes / 60)
+  if (hours < 48) return { count: hours, unit: 'h' }
+  return { count: Math.round(hours / 24), unit: 'd' }
+}
+
+/** A moment against now, in words: "5 min ago", "in 3 h". */
+export function relativeLong(at: number, now: number): string {
+  const delta = at - now
+  if (Math.abs(delta) < 45_000) return delta > 0 ? 'in a moment' : 'just now'
+  const { count, unit } = span(Math.abs(delta))
+  return delta > 0 ? `in ${count} ${unit}` : `${count} ${unit} ago`
+}
+
+/** The same moment for a narrow table cell: "5m", "in 3h". */
+export function relativeShort(at: number, now: number): string {
+  const delta = at - now
+  if (Math.abs(delta) < 45_000) return 'now'
+  const { count, unit } = span(Math.abs(delta))
+  const text = `${count}${unit === 'min' ? 'm' : unit}`
+  return delta > 0 ? `in ${text}` : text
+}
