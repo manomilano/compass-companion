@@ -244,7 +244,7 @@ export function settingsSections(app: App): VNode {
     blockedModels(app, base, values),
     // Each choice sits under the question it answers, with the answer in the title.
     disclosure(app, 'settings.unknownUsage', `Use accounts with unknown usage? (${values.noQuota === null ? 'Unknown' : values.noQuota ? 'Yes' : 'No'})`, () => [
-      muted('Some accounts report no usage to Orca, so OrcaCompass cannot tell how full they are. It skips them unless you allow them here. They may charge per use.'),
+      muted('Some accounts report no usage to Orca, for example a pay-as-you-go account, so OrcaCompass cannot tell how full they are. It skips them unless you allow them here. They may charge per use.'),
       checkbox('Allow accounts without quota data', values.noQuota === true, (on) => app.editDraft((current) => ({ ...current, noQuota: on })), { switch: true, disabled: values.noQuota === null })
     ]),
     values.updateMode === null

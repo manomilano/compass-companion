@@ -987,6 +987,8 @@ test('Settings: unattended updates that are on can be switched off, and back bef
 test('Settings: a billed route cannot be saved before it is acknowledged', async () => {
   const panel = await open({ tab: 'setup', requests: { 'settings.read': ok(settingsSnapshot()), 'settings.save': ok({ snapshot: settingsSnapshot(), notes: [] }) } })
   await panel.press('Use accounts with unknown usage? (No)')
+  // The explanation names the kind of account it means.
+  assert.ok(panel.sees(/for example a pay-as-you-go account/))
   await panel.toggle('Allow accounts without quota data')
   assert.ok(panel.button('Use accounts with unknown usage? (Yes)'))
   assert.ok(panel.titled('This can lead to billed usage'))
