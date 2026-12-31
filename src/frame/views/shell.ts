@@ -1,27 +1,28 @@
-// The whole panel: the masthead, the tabs and the open tab. The masthead is written the way
-// OrcaCompass writes itself: its mark, the name in the display face, the version in the code face.
 import type { InstallState } from '../../shared/types.ts'
-import { outdatedKeys, TAB_IDS, type App, type TabId } from '../app.ts'
+import { TAB_IDS, type App, type TabId } from '../app.ts'
 import { STATUS_LABEL, type Tone } from '../format.ts'
 import { h, type VNode } from '../vnode.ts'
 import { agentsTab } from './agents.ts'
 import { installTab } from './install.ts'
-import { badge } from './parts.ts'
+import { actions, badge, button, callout } from './parts.ts'
 import { routingTab } from './routing.ts'
 import { settingsTab } from './settings.ts'
 
 const TAB_LABEL: Record<TabId, string> = { install: 'Install', overview: 'Agents', routing: 'Routing', settings: 'Settings' }
 
-/** The one-word answer to "is my installation fine?". */
+/** Summarize the installation without relying on color. */
 export function headline(state: InstallState): { tone: Tone; label: string } {
   const { cli, skills } = state
   if (cli.status === 'missing') return { tone: 'neutral', label: 'Not installed' }
   if (cli.status === 'conflict' || cli.status === 'unreadable') return { tone: 'danger', label: STATUS_LABEL[cli.status] }
-  const outdated = outdatedKeys(state).length
-  if (outdated) return { tone: 'warning', label: outdated === 1 ? '1 update' : `${outdated} updates` }
-  if (skills.some((copy) => copy.status !== 'current')) return { tone: 'warning', label: 'Check Skills' }
+  const updates = [
+    cli.status === 'stale' ? `CLI ${cli.reportedVersion ?? cli.installedVersion} → ${state.update.latest}` : null,
+    skills.some((copy) => copy.status === 'stale') ? 'Skill outdated' : null
+  ].filter(Boolean)
+  if (updates.length) return { tone: 'warning', label: updates.join(' · ') }
+  if (skills.some((copy) => copy.status !== 'current')) return { tone: 'warning', label: 'Review Skill' }
   if (skills.length === 0) return { tone: 'warning', label: 'No Skill' }
-  return state.update.latest === null ? { tone: 'neutral', label: 'Installed' } : { tone: 'success', label: 'Up to date' }
+  return cli.status !== 'current' ? { tone: 'neutral', label: 'Installed' } : { tone: 'success', label: 'Up to date' }
 }
 
 function refreshIcon(): VNode {
@@ -39,17 +40,23 @@ function masthead(app: App): VNode {
   const state = app.state.installState
   const version = state ? (state.cli.reportedVersion ?? state.cli.installedVersion) : null
   const status = state ? headline(state) : null
+  const checking = app.state.installBusy?.startsWith('Asking npm')
+  const checked = app.state.checkedAt !== null && app.state.now - app.state.checkedAt < 30_000 && state?.cli.status === 'current'
   const again = app.refreshFor()
+  const update = state && app.updateKeys(state).length > 0 && !['missing', 'conflict', 'unreadable'].includes(state.cli.status)
+  const unavailable = !state || state.cli.status === 'missing' || !app.state.capabilities?.updateCheck
+  const locked = !!app.state.installBusy || !!app.state.plan || app.state.operation?.status === 'running' || !!app.state.settingsBusy
   return h(
     'header',
     { class: 'mast' },
-    h('img', { class: 'mast-mark', src: 'mark.svg', alt: '', width: '40', height: '40' }),
-    h(
-      'div',
-      { class: 'mast-text' },
-      h('h1', { class: 'mast-title' }, 'Compass Companion'),
-      h('p', { class: 'mast-sub' }, h('span', { class: 'mast-name' }, 'OrcaCompass'), version ? h('span', { class: 'mast-version' }, version) : null, status ? badge(status.tone, status.label) : null)
+    h('img', { class: 'mast-mark', src: 'mark.svg', alt: 'Compass Companion', width: '34', height: '34' }),
+    h('div', { class: 'mast-text' },
+      h('h1', { class: 'mast-title' }, h('span', null, 'OrcaCompass'), version && state?.cli.status !== 'stale' ? h('span', { class: 'mast-version' }, version) : null),
+      h('div', { role: 'status' }, status ? badge(status.tone, status.label) : app.state.installError ? 'Unavailable' : 'Reading…')
     ),
+    update
+      ? button('Update', { kind: 'primary', small: true, disabled: locked, onPress: () => app.reviewAll() })
+      : button(checking ? 'Checking…' : checked ? 'CLI up to date' : 'Check for updates', { small: true, disabled: locked || unavailable || app.state.confirmCheck, title: unavailable ? 'Requires an installed CLI with update checks' : 'Ask npm for the latest release', onPress: () => app.requestCheck() }),
     h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Refresh', title: again.tooltip, disabled: again.disabled, onclick: () => again.run() }, refreshIcon())
   )
 }
@@ -83,5 +90,15 @@ function body(app: App): VNode {
 export function panel(app: App): VNode {
   const tab = app.state.tab
   // The tab is the key, so switching tabs draws a fresh page instead of morphing one into another.
-  return h('div', { class: 'panel' }, masthead(app), tabs(app), h('main', { class: 'tab-body', role: 'tabpanel', 'aria-labelledby': `tab-${tab}`, key: tab }, body(app)))
+  const { confirmCheck, checkNote, installState } = app.state
+  return h('div', { class: 'panel' }, masthead(app), tabs(app),
+    h('main', { class: 'tab-body', role: 'tabpanel', 'aria-labelledby': `tab-${tab}`, key: tab },
+      confirmCheck ? callout('warning', installState?.update.configuredMode === 'off' ? 'Update checks are off' : 'Update preference unknown',
+        h('p', null, 'Ask npm once and leave your settings unchanged?'),
+        actions(button('Check once', { onPress: () => app.checkForUpdates() }), button('Keep off', { kind: 'ghost', onPress: () => app.set({ confirmCheck: false }) }))
+      ) : null,
+      checkNote ? callout('warning', null, h('p', null, checkNote), actions(button('Dismiss notice', { small: true, onPress: () => app.set({ checkNote: null }) }))) : null,
+      body(app)
+    )
+  )
 }

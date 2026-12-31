@@ -24,7 +24,8 @@ import type {
   WorkerHistory
 } from '../shared/types.ts'
 
-export const TAB_IDS = ['install', 'overview', 'routing', 'settings'] as const
+export const STATUS_INTERVAL = 5 * 60_000
+export const TAB_IDS = ['overview', 'routing', 'settings', 'install'] as const
 export type TabId = (typeof TAB_IDS)[number]
 
 export type RequestName = keyof PluginRequests
@@ -40,9 +41,6 @@ export interface Bridge {
   /** The focused workspace, or null when there is none. */
   readContext(): Promise<WorkspaceContext>
   onWorkspaceChanged(handler: (context: WorkspaceContext) => void): void
-  /** The tab that was open last time, kept on this computer only. */
-  loadTab(): string | null
-  saveTab(tab: string): void
 }
 
 export interface State {
@@ -66,6 +64,7 @@ export interface State {
   confirmCheck: boolean
   /** Why the last Check for updates did not complete; kept across the reload that follows it. */
   checkNote: string | null
+  checkedAt: number | null
 
   capabilities: Capabilities | null
   overview: Overview | null
@@ -114,9 +113,9 @@ function failure(error: unknown): Failure {
   return { code: 'spawn_failed', message: `The plugin’s worker could not answer${code ? ` (${code})` : ''}. Try again.` }
 }
 
-/** Row keys of the components table: the CLI, then one per Skill copy. */
+/** Selection keys: the CLI, then one per Skill copy. */
 export function rowKeys(state: InstallState): string[] {
-  return ['cli', ...state.skills.map((copy) => `copy|${copy.key}`)]
+  return [...(state.cli.status === 'stale' ? ['cli'] : []), ...state.skills.map((copy) => `copy|${copy.key}`)]
 }
 
 /**
@@ -137,14 +136,16 @@ export class App {
   readonly state: State
   private readonly bridge: Bridge
   private readonly listeners: (() => void)[] = []
+  private initial = true
+  private requests = 0
+  private lastRead = 0
   private installTicket = 0
   private overviewFlight: Promise<void> | null = null
 
   constructor(bridge: Bridge, now: number) {
     this.bridge = bridge
-    const saved = bridge.loadTab()
     this.state = {
-      tab: TAB_IDS.includes(saved as TabId) ? (saved as TabId) : 'install',
+      tab: 'overview',
       workspaceKey: 'unknown',
       now,
       open: {},
@@ -159,6 +160,7 @@ export class App {
       newAgents: [],
       confirmCheck: false,
       checkNote: null,
+      checkedAt: null,
       capabilities: null,
       overview: null,
       overviewBusy: false,
@@ -188,6 +190,15 @@ export class App {
     }
   }
 
+  private async request<N extends RequestName>(name: N, input: RequestInput<N>, timeoutMs: number): Promise<RequestOutput<N>> {
+    this.requests++
+    try {
+      return await this.bridge.request(name, input, timeoutMs)
+    } finally {
+      this.requests--
+    }
+  }
+
   /** Called after every change, so the page can draw again. */
   subscribe(listener: () => void): void {
     this.listeners.push(listener)
@@ -209,20 +220,28 @@ export class App {
       // The event above may already have delivered the same key; switching to it again does nothing.
       .then((key) => this.switchWorkspace(key))
     void this.loadCapabilities()
-    const tab = this.state.tab
-    if (tab === 'overview') void this.loadOverview()
-    if (tab === 'routing') void this.loadRouting()
-    if (tab === 'settings') void this.loadSettings()
   }
 
-  /** Opening a tab loads its data once; after that only Refresh does. */
+  /** Only refresh a visible status view, never on top of another worker request. */
+  tick(now: number, visible: boolean): void {
+    if (!visible) return
+    this.set({ now })
+    const { tab, installState, operation } = this.state
+    if (tab !== 'overview' && tab !== 'routing') return
+    if (!installState || installState.cli.status === 'missing' || operation?.status === 'running') return
+    if (this.requests || this.overviewFlight || now - this.lastRead < STATUS_INTERVAL) return
+    void this.loadOverview()
+  }
+
+  /** Opening a tab loads its data once. */
   openTab(next: TabId): void {
-    this.bridge.saveTab(next)
-    this.set({ tab: next })
+    this.initial = false
+    this.set({ tab: next, confirmCheck: false })
     const state = this.state
     // Agents and Routing draw the same status answer, read once.
-    if (next === 'overview' && state.overview === null) void this.loadOverview()
+    if (next === 'overview' && state.overview === null && state.installState?.cli.status !== 'missing') void this.loadOverview()
     if (next === 'routing') {
+      if (state.installState?.cli.status === 'missing') return
       if (state.overview === null) void this.loadRouting()
       else if (state.history === null) void this.loadHistory()
     }
@@ -259,7 +278,7 @@ export class App {
   switchWorkspace(key: string): void {
     if (this.state.workspaceKey === key) return
     this.installTicket += 1
-    this.set({ workspaceKey: key, installState: null, selected: [], plan: null, planError: null, newAgents: [] })
+    this.set({ workspaceKey: key, newScope: 'global', confirmCheck: false, installState: null, selected: [], plan: null, planError: null, newAgents: [] })
     void this.loadInstall(false)
   }
 
@@ -267,35 +286,54 @@ export class App {
     const ticket = ++this.installTicket
     this.set({ installBusy: inventory ? 'Asking the Skill installer which agents use each copy…' : 'Reading what is installed…', installError: null })
     try {
-      const state = await this.bridge.request('install.state', { inventory }, 120_000)
+      const state = await this.request('install.state', { inventory }, 120_000)
       // A newer read started: after a workspace switch, or a second Refresh.
       if (ticket !== this.installTicket) return
       const rows = new Set(rowKeys(state))
       this.set({ installState: state, selected: this.state.selected.filter((key) => rows.has(key)) })
+      if (this.state.capabilities?.cliVersion !== state.cli.installedVersion && !this.initial) void this.loadCapabilities()
+      if (this.initial) this.openTab(state.cli.status === 'missing' ? 'install' : 'overview')
     } catch (error) {
-      if (ticket === this.installTicket) this.set({ installError: failure(error).message })
+      if (ticket === this.installTicket) {
+        if (this.initial) this.openTab('install')
+        this.set({ installError: failure(error).message })
+      }
     } finally {
       if (ticket === this.installTicket) this.set({ installBusy: null })
     }
   }
 
+  requestCheck(): void {
+    const mode = this.state.installState?.update.configuredMode
+    if (mode !== 'notify' && mode !== 'auto') this.set({ confirmCheck: true })
+    else void this.checkForUpdates()
+  }
+
   async checkForUpdates(): Promise<void> {
-    this.set({ confirmCheck: false, checkNote: null, installBusy: 'Asking npm for the latest release…' })
+    const confirmed = this.state.confirmCheck
+    this.set({ confirmCheck: false, checkNote: null, checkedAt: null, installBusy: 'Asking npm for the latest release…' })
     let note: string | null = null
     try {
-      const answer = await this.bridge.request('install.check', undefined, 90_000)
+      const answer = await this.request('install.check', { confirmed }, 90_000)
+      if ('confirm' in answer) {
+        await this.loadInstall(false)
+        this.set({ confirmCheck: true })
+        return
+      }
       if (!answer.ok) note = `The check did not complete: ${answer.error.message} Versions shown are from the last recorded check.`
     } catch (error) {
       note = failure(error).message
     }
     await this.loadInstall(false)
-    this.set({ checkNote: note })
+    this.set({ checkNote: note, checkedAt: note ? null : this.state.now })
   }
 
   /** Skill steps name their agents, so the installer's inventory is read before a plan is built. */
   private async withAgents(keys: string[]): Promise<InstallState | null> {
     const needs = keys.some((key) => key.startsWith('copy|'))
+    const before = this.state.workspaceKey
     if (needs && this.state.installState?.knownAgents === null) await this.loadInstall(true)
+    if (before !== this.state.workspaceKey || this.state.installError) return null
     return this.state.installState
   }
 
@@ -303,7 +341,7 @@ export class App {
     this.set({ plan: null, planError: null, installBusy: 'Preparing the operation…' })
     const focused = this.state.workspaceKey
     try {
-      const answer = await this.bridge.request('install.plan', request, 120_000)
+      const answer = await this.request('install.plan', request, 120_000)
       // A plan for a project that is no longer in front is never offered.
       if (focused !== this.state.workspaceKey) return
       this.set(answer.ok ? { plan: answer.value } : { planError: answer.error })
@@ -321,16 +359,22 @@ export class App {
     await this.propose(requestFrom(state, keys, keys.includes('cli')))
   }
 
+  updateKeys(state: InstallState): string[] {
+    return outdatedKeys(state).filter((key) => key === 'cli' || this.state.capabilities?.skillOnlyInstall)
+  }
+
   async reviewAll(): Promise<void> {
     const before = this.state.installState
     if (!before) return
-    const state = await this.withAgents(outdatedKeys(before))
+    this.openTab('install')
+    const state = await this.withAgents(this.updateKeys(before))
     if (!state) return
-    const keys = outdatedKeys(state)
+    const keys = this.updateKeys(state)
+    if (!keys.length) return
     await this.propose(requestFrom(state, keys, keys.includes('cli')))
   }
 
-  async reviewInstall(): Promise<void> {
+  async reviewInstall(includeAgents = true): Promise<void> {
     const state = this.state.installState
     if (!state) return
     const { newAgents, newScope } = this.state
@@ -338,7 +382,7 @@ export class App {
       workspaceKey: state.workspace.key,
       cli: state.cli.status === 'missing',
       copies: [],
-      install: newAgents.length ? { scope: newScope, agentIds: newAgents } : null
+      install: includeAgents && newAgents.length ? { scope: newScope, agentIds: newAgents } : null
     })
   }
 
@@ -347,7 +391,7 @@ export class App {
     if (!current) return
     this.set({ planError: null })
     try {
-      const answer = await this.bridge.request('install.retry', { operationId: current.id }, 60_000)
+      const answer = await this.request('install.retry', { operationId: current.id }, 60_000)
       this.set(answer.ok ? { plan: answer.value, operation: null } : { planError: answer.error })
     } catch (error) {
       this.set({ planError: failure(error) })
@@ -359,7 +403,7 @@ export class App {
     for (;;) {
       let answer: Result<{ operation: OperationState; revision: number }>
       try {
-        answer = await this.bridge.request('install.wait', { operationId, revision }, 60_000)
+        answer = await this.request('install.wait', { operationId, revision }, 60_000)
       } catch (error) {
         this.set({ planError: failure(error) })
         break
@@ -372,32 +416,34 @@ export class App {
       this.set({ operation: answer.value.operation })
       if (answer.value.operation.status !== 'running') break
     }
-    this.set({ selected: [] })
+    this.set({ selected: [], newAgents: [], overview: null, routes: {}, routeFocus: null, checkedAt: null })
     await this.loadInstall(false)
+    if (this.state.tab === 'overview' || this.state.tab === 'routing') await this.loadOverview()
   }
 
   async runPlan(): Promise<void> {
     const confirmed = this.state.plan
     if (!confirmed) return
-    this.set({ plan: null, planError: null })
+    this.set({ plan: null, planError: null, installBusy: 'Starting…' })
     try {
-      const answer = await this.bridge.request('install.run', { planId: confirmed.id }, 60_000)
+      const answer = await this.request('install.run', { planId: confirmed.id }, 60_000)
       if (!answer.ok) {
-        this.set({ planError: answer.error })
+        this.set({ planError: answer.error, installBusy: null })
         return
       }
-      this.set({ operation: answer.value })
+      this.set({ operation: answer.value, installBusy: null })
       await this.follow(answer.value.id)
     } catch (error) {
       this.set({ planError: failure(error) })
     }
+    this.set({ installBusy: null })
   }
 
   async cancelOperation(): Promise<void> {
     const current = this.state.operation
     if (!current) return
     try {
-      await this.bridge.request('install.cancel', { operationId: current.id }, 60_000)
+      await this.request('install.cancel', { operationId: current.id }, 60_000)
     } catch (error) {
       this.set({ planError: failure(error) })
     }
@@ -405,7 +451,7 @@ export class App {
 
   async loadCapabilities(): Promise<void> {
     try {
-      this.set({ capabilities: await this.bridge.request('compass.capabilities', undefined, 30_000) })
+      this.set({ capabilities: await this.request('compass.capabilities', undefined, 30_000) })
     } catch {
       this.set({ capabilities: null })
     }
@@ -422,11 +468,19 @@ export class App {
   private async readOverview(): Promise<void> {
     this.set({ overviewBusy: true, overviewError: null })
     try {
-      const answer = await this.bridge.request('compass.overview', undefined, 120_000)
-      this.set(answer.ok ? { overview: answer.value } : { overviewError: answer.error })
+      const answer = await this.request('compass.overview', undefined, 120_000)
+      if (!answer.ok) this.set({ overviewError: answer.error })
+      else {
+        const { installState, installBusy } = this.state
+        this.set({ overview: answer.value })
+        // A status read can reveal a cached release. Let the worker compare it with disk.
+        const update = answer.value.update
+        if (installState && !installBusy && update.latest && update.latest !== installState.update.latest) await this.loadInstall(false)
+      }
     } catch (error) {
       this.set({ overviewError: failure(error) })
     } finally {
+      this.lastRead = this.state.now
       this.set({ overviewBusy: false })
     }
   }
@@ -435,7 +489,7 @@ export class App {
     if (this.state.historyBusy) return
     this.set({ historyBusy: true, historyError: null })
     try {
-      const answer = await this.bridge.request('history.read', undefined, 90_000)
+      const answer = await this.request('history.read', undefined, 90_000)
       this.set({ history: answer, ...(answer.entries.some((entry) => entry.key === this.state.workerFocus) ? {} : { workerFocus: null }) })
     } catch (error) {
       this.set({ historyError: failure(error) })
@@ -456,7 +510,7 @@ export class App {
     const entry = key === null ? undefined : this.state.history?.entries.find((item) => item.key === key)
     if (!entry || !entry.dispatchId || entry.route?.model || this.state.workerDetails[entry.key]) return
     const store = (answer: Result<WorkerDetail>) => this.set({ workerDetails: { ...this.state.workerDetails, [entry.key]: answer } })
-    void this.bridge.request('history.detail', { dispatchId: entry.dispatchId }, 30_000).then(store, (error: unknown) => store({ ok: false, error: failure(error) }))
+    void this.request('history.detail', { dispatchId: entry.dispatchId }, 30_000).then(store, (error: unknown) => store({ ok: false, error: failure(error) }))
   }
 
   private adopt(next: SettingsSnapshot): void {
@@ -464,9 +518,10 @@ export class App {
   }
 
   async loadSettings(): Promise<void> {
+    if (this.state.settingsBusy) return
     this.set({ settingsBusy: 'Reading the settings…', settingsError: null, settingsNotes: [] })
     try {
-      const answer = await this.bridge.request('settings.read', undefined, 120_000)
+      const answer = await this.request('settings.read', undefined, 120_000)
       if (answer.ok) this.adopt(answer.value)
       else this.set({ settingsError: answer.error })
     } catch (error) {
@@ -478,7 +533,7 @@ export class App {
 
   editDraft(change: (current: SettingsDraft) => SettingsDraft): void {
     const current = this.state.draft
-    if (!current) return
+    if (!current || this.state.settingsBusy) return
     // No key may be undefined: a request with one is refused by the host as not JSON.
     // A changed draft needs a fresh review before it can be saved.
     this.set({ draft: change(current), settingsPreview: null, billingAccepted: false })
@@ -501,7 +556,7 @@ export class App {
     if (!current) return
     this.set({ settingsBusy: 'Checking the changes…', settingsError: null })
     try {
-      const answer = await this.bridge.request('settings.preview', { draft: current }, 120_000)
+      const answer = await this.request('settings.preview', { draft: current }, 120_000)
       this.set(answer.ok ? { settingsPreview: answer.value } : { settingsError: answer.error })
     } catch (error) {
       this.set({ settingsError: failure(error) })
@@ -512,13 +567,15 @@ export class App {
 
   async saveSettings(): Promise<void> {
     const { draft, snapshot } = this.state
-    if (!draft || !snapshot) return
+    if (!draft || !snapshot || this.state.settingsBusy) return
+    if (!this.state.billingAccepted && describeChanges(snapshot.values, draft).some((change) => change.billing)) return
     this.set({ settingsBusy: 'Saving through OrcaCompass…', settingsError: null })
     try {
-      const answer = await this.bridge.request('settings.save', { draft, fingerprint: snapshot.fingerprint }, 120_000)
+      const answer = await this.request('settings.save', { draft, fingerprint: snapshot.fingerprint }, 120_000)
       if (answer.ok) {
         this.adopt(answer.value.snapshot)
-        this.set({ settingsNotes: answer.value.notes })
+        this.set({ settingsNotes: answer.value.notes, overview: null, routes: {}, routeFocus: null })
+        if (snapshot.values.updateMode !== answer.value.snapshot.values.updateMode) await this.loadInstall(false)
       } else this.set({ settingsError: answer.error })
     } catch (error) {
       this.set({ settingsError: failure(error) })
@@ -531,17 +588,17 @@ export class App {
     this.set({ routeBusy: label })
     let answer: Result<RoutePreview>
     try {
-      answer = await this.bridge.request('route.preview', request, 120_000)
+      answer = await this.request('route.preview', request, 120_000)
     } catch (error) {
       answer = { ok: false, error: failure(error) }
     }
     this.set({ routes: { ...this.state.routes, [label]: answer }, routeBusy: null })
   }
 
-  /** Opens a row of the routing table and asks for its dry run once. */
+  /** Always use a fresh preview when opening a tier. */
   focusRoute(label: string | null): void {
     this.set({ routeFocus: label })
-    if (label === null || label === 'custom' || this.state.routes[label] || this.state.routeBusy !== null) return
+    if (label === null || label === 'custom' || !this.state.capabilities?.routeDryRun || this.state.routeBusy !== null) return
     void this.previewRoute(label, { tier: label as Tier })
   }
 

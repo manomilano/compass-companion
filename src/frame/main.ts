@@ -4,35 +4,31 @@ import { App, type Bridge, type WorkspaceContext } from './app.ts'
 import { draw } from './dom.ts'
 import { panel } from './views/shell.ts'
 
-const TAB_KEY = 'compass-companion.tab'
-
 const bridge: Bridge = {
   request: (name, input, timeoutMs) => orca.plugin.request(name as never, input as never, { timeoutMs }) as never,
   readContext: async () => (orca.host.has('workspace.readContext') ? ((await orca.host.call('workspace.readContext', {})) as WorkspaceContext) : null),
-  onWorkspaceChanged: (handler) => void orca.on('workspace.changed', (payload) => handler((payload as { context?: WorkspaceContext }).context ?? null)),
-  loadTab: () => {
-    try {
-      return localStorage.getItem(TAB_KEY)
-    } catch {
-      return null
-    }
-  },
-  saveTab: (tab) => {
-    try {
-      localStorage.setItem(TAB_KEY, tab)
-    } catch {
-      // Without storage the panel simply opens on Install next time.
-    }
-  }
+  onWorkspaceChanged: (handler) => void orca.on('workspace.changed', (payload) => handler((payload as { context?: WorkspaceContext }).context ?? null))
 }
 
 const root = document.getElementById('app')!
 const app = new App(bridge, Date.now())
 let queued = false
+let lastReview: unknown = null
+let lastWorker: string | null = null
 const render = (): void => {
   queued = false
   try {
     draw(root, panel(app))
+    const review = app.state.plan ?? app.state.planError ?? app.state.confirmCheck
+    if (review && review !== lastReview) {
+      const target = root.querySelector<HTMLElement>('.tab-body .plan, .tab-body .callout')
+      target?.scrollIntoView({ block: 'start' })
+      target?.setAttribute('tabindex', '-1')
+      target?.focus({ preventScroll: true })
+    }
+    lastReview = review
+    if (app.state.workerFocus && lastWorker !== app.state.workerFocus) root.querySelector('.worker-detail')?.scrollIntoView({ block: 'nearest' })
+    lastWorker = app.state.workerFocus
   } catch (error) {
     // A drawing fault must not leave a half-drawn page that looks like it is still loading.
     console.error(error)
@@ -50,5 +46,7 @@ app.subscribe(() => {
 })
 render()
 app.start()
-// Relative times ("5 min ago") move on without anything being read again.
-setInterval(() => app.set({ now: Date.now() }), 30_000)
+// Keep relative times current. The app gates the much less frequent status read.
+const tick = () => app.tick(Date.now(), document.visibilityState === 'visible')
+setInterval(tick, 30_000)
+document.addEventListener('visibilitychange', tick)

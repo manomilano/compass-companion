@@ -31,7 +31,14 @@ export function wire(orca: OrcaWorkerApi, sys: System): void {
     if (input?.inventory && !operations.isBusy()) await reader.loadInventory(active, signal)
     return clean((await reader.read(active, signal)).state)
   })
-  orca.panels.handle('install.check', async (_input, { signal }) => clean(await compass.checkForUpdates(signal)))
+  orca.panels.handle('install.check', async (input, { signal }) => {
+    // Preferences may have changed in a terminal since the panel last read them.
+    if (input?.confirmed !== true) {
+      const { configuredMode } = await compass.updatePreference(signal)
+      if (configuredMode !== 'notify' && configuredMode !== 'auto') return { confirm: true as const }
+    }
+    return clean(await compass.checkForUpdates(signal))
+  })
   orca.panels.handle('install.plan', async (input, { signal }) => clean(await operations.createPlan(input, signal)))
   orca.panels.handle('install.retry', (input) => clean(operations.retryPlan(input.operationId)))
   orca.panels.handle('install.run', async (input) => clean(await operations.start(input.planId)))

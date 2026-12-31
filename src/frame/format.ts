@@ -68,7 +68,7 @@ export function shortReason(text: string | null | undefined, fallback = 'Unavail
   if (/excluded by config/i.test(text)) return 'Off in settings'
   if (/not installed/i.test(text)) return 'Not installed'
   if (/not signed in/i.test(text)) return 'Not signed in'
-  if (/(disabled|off) in orca/i.test(text)) return 'Off in Orca'
+  if (/(disabled|off|not enabled) in orca/i.test(text)) return 'Off in Orca'
   const clause = text.replace(/^not used:\s*/i, '').split(/[:.]/)[0]!.trim()
   if (!clause) return fallback
   const short = clause.length > 22 ? `${clause.slice(0, 21).trimEnd()}…` : clause

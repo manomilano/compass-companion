@@ -14,6 +14,7 @@ type WorkspaceList = { workspaces: { id: string; name: string; project?: string 
 
 /** The host calls this needs (`workspace:read`), narrowed so tests can stand in for them. */
 export interface WorkspaceHost {
+  has(method: 'project.list'): boolean
   call(method: 'workspace.readContext' | 'workspace.list' | 'project.list'): Promise<unknown>
 }
 
@@ -26,7 +27,7 @@ export interface Directory {
 export async function knownWorkspaces(host: WorkspaceHost): Promise<Directory> {
   const [listed, registered] = await Promise.all([
     host.call('workspace.list').catch(() => null) as Promise<WorkspaceList | null>,
-    host.call('project.list').catch(() => null) as Promise<Pick<Directory, 'projects'> | null>
+    host.has('project.list') ? host.call('project.list').catch(() => null) as Promise<Pick<Directory, 'projects'> | null> : null
   ])
   return {
     workspaces: Array.isArray(listed?.workspaces)

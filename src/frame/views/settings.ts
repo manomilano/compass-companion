@@ -20,12 +20,12 @@ function agents(app: App, base: SettingsSnapshot, values: SettingsDraft): VNode 
   const unusable = base.agentRows.filter((row) => blocked(row.verdict))
   return h(
     'section',
-    { class: 'stack' },
-    sectionLabel('Agents'),
-    muted(values.agentsReset ? 'Will follow the agents enabled in Orca.' : 'Routing only uses the agents switched on here.'),
+    { class: 'card' },
+    sectionLabel('Which agents can take work?'),
+    muted(values.agentsReset ? 'Will follow the agents enabled in Orca.' : 'Switch off any agent you want OrcaCompass to skip.'),
     h(
       'div',
-      { class: 'grid-2' },
+      { class: 'agent-options' },
       usable.map((row) => checkbox(row.id, values.agents[row.id] !== false, (on) => app.editDraft((current) => ({ ...current, agentsReset: false, agents: { ...current.agents, [row.id]: on } })), { switch: true }))
     ),
     unusable.length ? muted(`Not available: ${unusable.map((row) => `${row.id} (${shortReason(row.verdict).toLowerCase()})`).join(', ')}`) : null
@@ -70,7 +70,7 @@ function blockedModels(app: App, base: SettingsSnapshot, values: SettingsDraft):
   return disclosure(
     app,
     'settings.blocked',
-    `Blocked models (${values.banModels.length})`,
+    `Which models are blocked? (${values.banModels.length})`,
     () =>
       h(
         'div',
@@ -101,8 +101,7 @@ function blockedModels(app: App, base: SettingsSnapshot, values: SettingsDraft):
           ),
           button('Block', { small: true, disabled: !MODEL_ID.test(pending), onPress: block })
         )
-      ),
-    values.banModels.length > 0
+      )
   )
 }
 
@@ -138,7 +137,7 @@ function pending(app: App, base: SettingsSnapshot, values: SettingsDraft): VNode
     actions(
       button('Save', { kind: 'primary', disabled: !canSave, title: cannotSave ? 'The installed OrcaCompass cannot save from here' : undefined, onPress: () => app.saveSettings() }),
       button('Discard', { kind: 'ghost', disabled: settingsBusy !== null, onPress: () => app.discardDraft() }),
-      preview ? null : button('Preview effect', { kind: 'ghost', disabled: settingsBusy !== null, onPress: () => app.reviewSettings() })
+      preview || !app.state.capabilities?.setupPreview ? null : button('Preview effect', { kind: 'ghost', disabled: settingsBusy !== null, onPress: () => app.reviewSettings() })
     )
   )
 }
@@ -156,7 +155,7 @@ export function settingsTab(app: App): VNode {
 
   return h(
     'div',
-    { class: 'stack-xl' },
+    { class: 'stack-lg' },
     settingsBusy ? busy(settingsBusy) : null,
     error ? failureNote(error) : null,
     error?.code === 'changed_externally' ? actions(button('Reload', { onPress: () => app.loadSettings() })) : null,
@@ -165,42 +164,31 @@ export function settingsTab(app: App): VNode {
 
     agents(app, base, values),
 
-    h(
-      'section',
-      { class: 'stack' },
-      sectionLabel('Favorites'),
-      muted('A favorite takes its tier until its usage reaches the limit below.'),
+    disclosure(app, 'settings.favorites', 'Which agent should each tier prefer?', () => [
+      muted('Choose a favorite for each tier or let OrcaCompass decide.'),
       h('div', { class: 'grid-2' }, TIERS.map((tier) => favorite(app, tier, base, values))),
       h(
         'label',
         { class: 'field' },
-        h('span', { class: 'field-label between' }, h('span', null, 'Favorite usage limit'), h('span', { class: 'mono' }, `${limit}%`)),
+        h('span', { class: 'field-label between' }, h('span', null, 'Step aside at'), h('span', { class: 'mono' }, `${limit}%`)),
         h('input', { type: 'range', min: '0', max: '100', step: '5', value: String(limit), oninput: (event: Event) => app.editDraft((current) => ({ ...current, preferRiskLimit: Number((event.target as HTMLInputElement).value) })) })
-      )
-    ),
-
-    h(
-      'section',
-      { class: 'stack' },
-      sectionLabel('More'),
-      blockedModels(app, base, values),
+      ),
+      muted('When usage reaches this limit, OrcaCompass can choose another agent.')
+    ]),
+    blockedModels(app, base, values),
+    disclosure(app, 'settings.advanced', 'Advanced settings', () => [
+      sectionLabel('Allow accounts with unknown usage?'),
+      muted('These accounts may charge per use.'),
       checkbox('Allow accounts without quota data', values.noQuota === true, (on) => app.editDraft((current) => ({ ...current, noQuota: on })), { switch: true, disabled: values.noQuota === null }),
       values.updateMode === null
         ? null
         : select(
-            'Look for new releases',
+            'When should the CLI check for releases?',
             values.updateMode,
             [{ value: 'notify', label: 'About once a day' }, { value: 'off', label: 'Never' }, ...(base.values.updateMode === 'auto' ? [{ value: 'auto', label: 'Unattended updates (current)' }] : [])],
             (value) => app.editDraft((current) => ({ ...current, updateMode: value }))
-          )
-    ),
-
-    // Below the controls, so appearing never moves the one being edited.
-    dirty ? pending(app, base, values) : null,
-
-    h(
-      'div',
-      { class: 'stack' },
+          ),
+      muted('To enable unattended updates, use a terminal. ', h('code', null, 'orcacompass auto-update enable')),
       confirmReset
         ? callout(
             'warning',
@@ -208,8 +196,8 @@ export function settingsTab(app: App): VNode {
             h('p', null, 'All agents on, no favorites, nothing blocked. You still save it yourself.'),
             actions(button('Reset', { small: true, kind: 'danger', onPress: () => app.resetDraft() }), button('Keep', { small: true, kind: 'ghost', onPress: () => app.set({ confirmReset: false }) }))
           )
-        : actions(button('Reset to defaults…', { small: true, kind: 'ghost', disabled: settingsBusy !== null, onPress: () => app.set({ confirmReset: true }) })),
-      muted('Saved through OrcaCompass; anything else in its config file is left as it is. Unattended updates are turned on in a terminal: ', h('code', null, 'orcacompass auto-update enable'))
-    )
+        : actions(button('Reset to defaults…', { small: true, kind: 'ghost', disabled: settingsBusy !== null, onPress: () => app.set({ confirmReset: true }) }))
+    ]),
+    dirty ? pending(app, base, values) : muted('Changes apply to all projects after you save.')
   )
 }

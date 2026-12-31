@@ -4,11 +4,11 @@
 import { assert, test } from 'orca/testing'
 import { deferred, open, workspaceContext } from './fixtures/panel-harness.ts'
 import {
+  capabilities,
   checksOffInstall,
   cleanInstall,
   cliStep,
   conflictInstall,
-  GLOBAL_COPY_KEY,
   globalCopy,
   healthyInstall,
   history,
@@ -31,11 +31,11 @@ import {
   WORKSPACE_A,
   WORKSPACE_B
 } from './fixtures/views.ts'
+import { STATUS_INTERVAL } from './frame/app.ts'
 import { patch } from './frame/dom.ts'
 import { textOf, walk, type VNode } from './frame/vnode.ts'
 import type { InstallState } from './shared/types.ts'
 
-const COMPONENTS = 'Installed components'
 const ROUTES = 'Route per tier'
 const WORKERS = 'Worker history'
 const ok = <T>(value: T) => ({ ok: true as const, value })
@@ -43,15 +43,15 @@ const MUTATING = ['install.check', 'install.plan', 'install.run', 'install.retry
 
 test('opening the panel only reads: no check, plan, run or save', async () => {
   const panel = await open()
-  assert.deepEqual(panel.names().sort(), ['compass.capabilities', 'install.state'])
+  assert.deepEqual(panel.names().sort(), ['compass.capabilities', 'compass.overview', 'install.state'])
   assert.deepEqual(panel.inputs('install.state'), [{ inventory: false }])
   assert.equal(panel.names().filter((name) => MUTATING.includes(name)).length, 0)
-  assert.deepEqual(panel.rows(COMPONENTS), ['cli', `copy|${GLOBAL_COPY_KEY}`])
+  assert.equal(panel.app.state.tab, 'overview')
 })
 
 test('the masthead names OrcaCompass, its version and one status in words', async () => {
   const panel = await open()
-  assert.ok(panel.sees('Compass Companion'))
+  assert.ok(panel.button('Check for updates'))
   assert.ok(panel.sees('OrcaCompass'))
   assert.ok(panel.sees('1.2.0'))
   assert.ok(panel.sees('Installed') || panel.sees('Up to date'))
@@ -61,7 +61,8 @@ test('the masthead names OrcaCompass, its version and one status in words', asyn
 
 test('clean profile: install is a plan first, and Cancel runs nothing', async () => {
   const panel = await open({ requests: { 'install.state': cleanInstall(), 'install.plan': ok(plan([cliStep()])) } })
-  assert.ok(panel.sees('Not installed'))
+  assert.equal(panel.app.state.tab, 'install')
+  assert.ok(panel.sees(/Not installed/))
   await panel.press('Install CLI')
   assert.deepEqual(panel.inputs('install.plan'), [{ workspaceKey: WORKSPACE_A, cli: true, copies: [], install: null }])
   assert.ok(panel.sees('npm install -g orcacompass@latest'), 'the exact command is shown')
@@ -91,7 +92,7 @@ test('a confirmed plan runs, is followed to its end, and the state is read again
     }
   })
   // Update all covers what is plainly outdated: here only the project copy.
-  await panel.press('Update all (1)')
+  await panel.press('Update')
   assert.deepEqual(panel.inputs('install.plan'), [{ workspaceKey: WORKSPACE_A, cli: false, copies: [{ key: PROJECT_COPY_KEY, agentIds: [] }], install: null }])
   assert.ok(panel.sees('orcacompass install --skill-only --yes --agent sample-coder'))
   assert.ok(panel.sees(/This project only · target 1\.2\.0/))
@@ -114,21 +115,24 @@ test('a confirmed plan runs, is followed to its end, and the state is read again
 
 test('selecting only the stale project copy plans only that copy', async () => {
   const panel = await open({ requests: { 'install.state': staleProjectInstall(), 'install.plan': ok(plan()) } })
-  await panel.selectRows(COMPONENTS, [`copy|${PROJECT_COPY_KEY}`])
+  await panel.press('Install')
+  await panel.press('Details')
+  await panel.toggle(/Skill · project/)
   await panel.press('Update selected (1)')
   assert.deepEqual(panel.inputs('install.plan'), [{ workspaceKey: WORKSPACE_A, cli: false, copies: [{ key: PROJECT_COPY_KEY, agentIds: [] }], install: null }])
 })
 
 test('a CLI that is not outdated cannot be ticked for an update', async () => {
   const panel = await open()
-  const box = walk(panel.tree()).find((node) => node.tag === 'input' && node.props['aria-label'] === 'Select CLI')
-  assert.equal(box?.props.disabled, true)
+  await panel.press('Install')
+  await panel.press('Details')
+  assert.ok(!panel.sees('Update CLI'))
 })
 
 test('an edited or unversioned copy is never part of Update all', async () => {
   const state: InstallState = { ...staleCliInstall(), skills: [globalCopy({ agents: [], status: 'modified' }), globalCopy({ key: 'copy-2', agents: [], status: 'unknown', version: null })] }
   const panel = await open({ requests: { 'install.state': state, 'install.plan': ok(plan([cliStep()])) } })
-  await panel.press('Update all (1)')
+  await panel.press('Update')
   assert.deepEqual(panel.inputs('install.plan'), [{ workspaceKey: WORKSPACE_A, cli: true, copies: [], install: null }])
 })
 
@@ -137,7 +141,9 @@ test('agent names are read from the installer before a Skill plan is built', asy
   const panel = await open({
     requests: { 'install.state': () => (reads++ === 0 ? healthyInstall() : staleProjectInstall()), 'install.plan': ok(plan()) }
   })
-  await panel.selectRows(COMPONENTS, [`copy|${GLOBAL_COPY_KEY}`])
+  await panel.press('Install')
+  await panel.press('Details')
+  await panel.toggle(/Skill · global/)
   await panel.press('Reinstall selected (1)')
   const order = panel.sent.filter((item) => item.name === 'install.plan' || (item.name === 'install.state' && (item.input as { inventory: boolean }).inventory)).map((item) => item.name)
   assert.deepEqual(order, ['install.state', 'install.plan'])
@@ -167,12 +173,15 @@ test('a failed check says so and stays on screen after the state is read again',
 
 test('conflicting CLI paths are shown, not resolved', async () => {
   const panel = await open({ requests: { 'install.state': conflictInstall() } })
+  await panel.press('Install')
   assert.ok(panel.sees('Conflict'))
   assert.ok(panel.sees(/More than one OrcaCompass installation/))
 })
 
 test('a remote workspace shows why project actions are unavailable', async () => {
   const panel = await open({ requests: { 'install.state': remoteInstall() } })
+  await panel.press('Install')
+  assert.ok(panel.sees('Remote project'))
   assert.ok(panel.sees(/never run on this computer/))
 })
 
@@ -198,7 +207,7 @@ test('a workspace switch during a refresh drops the old project’s answer', asy
   await panel.settle()
   assert.equal(panel.app.state.installState?.workspace.key, WORKSPACE_B)
   assert.ok(!panel.sees(/Answer for the old workspace/))
-  assert.deepEqual(panel.rows(COMPONENTS), ['cli', `copy|${GLOBAL_COPY_KEY}`, `copy|${PROJECT_COPY_KEY}`])
+  assert.ok(panel.sees('Skill outdated'))
 })
 
 test('a workspace Orca names without an id is still told apart from the next one', async () => {
@@ -235,7 +244,7 @@ test('Agents: unknown usage is never shown as zero', async () => {
 test('Routing: a table per tier, and a row only ever asks for a dry-run preview', async () => {
   const panel = await open({ tab: 'routing', requests: { 'compass.overview': ok(overview()), 'route.preview': ok(routePreview('ok')) } })
   assert.deepEqual(panel.rows(ROUTES), ['light', 'daily', 'advanced', 'frontier'])
-  assert.deepEqual(panel.cells(ROUTES, 'daily'), ['Daily', 'example-agent', 'sample-model-1', 'low'])
+  assert.deepEqual(panel.cells(ROUTES, 'daily'), ['Daily', 'example-agent sample-model-1', 'low'])
   assert.equal(panel.cells(ROUTES, 'advanced')[1], 'Asks you')
   assert.equal(panel.cells(ROUTES, 'frontier')[1], 'No route')
   assert.ok(panel.sees(/nothing is launched or reserved/i))
@@ -269,11 +278,14 @@ test('Routing: the history says where each worker came from and what it was aske
   assert.deepEqual(panel.cells(WORKERS, 'dsp_sample0002').slice(0, 3), ['Review the sample parser', 'sample-library', 'Done'])
   // What Orca did not return stays Unknown: no request or origin is made up.
   assert.deepEqual(panel.cells(WORKERS, 'dsp_sample0003').slice(0, 3), ['Unknown', 'Unknown', 'Failed'])
-  assert.ok(panel.sees(/These are the newest 3; Orca has older ones/))
+  assert.ok(panel.sees(/Showing the newest 3 workers/))
+  assert.ok(!panel.sees('export-button'))
 
   // A row with a route on record shows it without asking Orca again.
   await panel.selectRows(WORKERS, ['dsp_sample0001'])
   assert.ok(panel.sees(/Routed by OrcaCompass/))
+  assert.ok(panel.sees('export-button'))
+  assert.ok(panel.sees('sample-planner'))
   assert.ok(panel.sees('example-agent · sample-model-1 · low'))
   assert.deepEqual(panel.inputs('history.detail'), [])
 
@@ -339,7 +351,8 @@ test('tabs load their data once, and remember which one is selected', async () =
   const panel = await open({ requests: { 'compass.overview': ok(overview()), 'settings.read': ok(settingsSnapshot()) } })
   const asked = (name: string) => panel.names().filter((item) => item === name).length
   const selected = () => walk(panel.tree()).filter((node) => node.props.role === 'tab' && node.props['aria-selected'] === 'true').map((node) => textOf(node))
-  assert.deepEqual(selected(), ['Install'])
+  assert.deepEqual(selected(), ['Agents'])
+  assert.deepEqual(walk(panel.tree()).filter((node) => node.props.role === 'tab').map((node) => textOf(node)), ['Agents', 'Routing', 'Settings', 'Install'])
   await panel.press('Agents')
   await panel.press('Routing')
   await panel.press('Agents')
@@ -379,6 +392,7 @@ test('Settings: Preview effect asks OrcaCompass and changes nothing', async () =
 
 test('Settings: a billed route cannot be saved before it is acknowledged', async () => {
   const panel = await open({ tab: 'settings', requests: { 'settings.read': ok(settingsSnapshot()), 'settings.save': ok({ snapshot: settingsSnapshot(), notes: [] }) } })
+  await panel.press('Advanced settings')
   await panel.toggle('Allow accounts without quota data')
   assert.ok(panel.titled('This can lead to billed usage'))
   await assert.rejects(panel.press('Save'))
@@ -405,6 +419,7 @@ test('Settings: a change made outside the panel is reported and the draft is kep
 
 test('Settings: Reset asks first and only proposes a draft', async () => {
   const panel = await open({ tab: 'settings', requests: { 'settings.read': ok(settingsSnapshot()) } })
+  await panel.press('Advanced settings')
   await panel.press('Reset to defaults…')
   assert.ok(panel.titled('Reset routing preferences?'))
   assert.ok(!panel.sees(/unsaved change/))
@@ -423,6 +438,155 @@ test('a worker that does not answer leaves a readable error and a way to retry',
   })
   assert.ok(panel.titled('Could not read what is installed'))
   assert.ok(panel.button('Try again'))
+})
+
+test('Install summarizes each scope without a table and hides locations until Details', async () => {
+  const current = { ...staleProjectInstall(), skills: [globalCopy()] }
+  const panel = await open({ tab: 'install', requests: { 'install.state': current } })
+  assert.ok(panel.sees('Everything is up to date.'))
+  assert.ok(panel.sees('sample-project'))
+  assert.ok(panel.sees(/Skill All projects/))
+  assert.ok(!panel.sees(/node_modules/))
+  assert.ok(!walk(panel.tree()).some((node) => node.tag === 'table'))
+  await panel.press('Details')
+  assert.ok(panel.sees(/node_modules/))
+  assert.ok(panel.button('Load agent details'))
+  assert.ok(panel.button('Add the Skill for an agent'))
+  const computer = await open({ tab: 'install', requests: { 'install.state': { ...current, skills: [], knownAgents: null, workspace: { key: 'none', name: null, location: 'none', note: null } } } })
+  assert.ok(computer.sees('This computer only'))
+  assert.ok(computer.sees(/Skill Not installed/))
+  assert.ok(computer.button('List my agents'))
+  const project = await open({ tab: 'install', requests: { 'install.state': staleProjectInstall() } })
+  assert.ok(project.sees(/project’s Skill is outdated/))
+  assert.ok(project.button('Update'))
+})
+
+test('the header offers one confirmed update for both CLI and project Skill, from any tab', async () => {
+  const state = { ...staleCliInstall(), skills: staleProjectInstall().skills }
+  const steps = [cliStep({ command: 'npm install -g orcacompass@1.3.0', targetVersion: '1.3.0' }), skillStep({ targetVersion: '1.3.0' })]
+  const panel = await open({ tab: 'routing', requests: { 'install.state': state, 'install.plan': ok(plan(steps)) } })
+  const header = walk(panel.tree()).find((node) => node.tag === 'header')!
+  assert.match(textOf(header), /CLI 1\.2\.0 → 1\.3\.0 · Skill outdated/)
+  assert.ok(!panel.button('Check for updates'))
+  await panel.press('Update')
+  assert.equal(panel.app.state.tab, 'install')
+  assert.deepEqual(panel.inputs('install.plan'), [{ workspaceKey: WORKSPACE_A, cli: true, copies: [{ key: PROJECT_COPY_KEY, agentIds: [] }], install: null }])
+  assert.ok(panel.sees(/Confirm these 2 steps/))
+  assert.ok(panel.sees('npm install -g orcacompass@1.3.0'))
+  assert.ok(panel.sees(/This project only · target 1\.3\.0/))
+  await panel.press('Cancel')
+  assert.deepEqual(panel.inputs('install.run'), [])
+})
+
+test('a cached newer CLI from status is compared with disk and shown in the header', async () => {
+  let reads = 0
+  const panel = await open({ requests: {
+    'install.state': () => reads++ === 0 ? healthyInstall() : staleCliInstall(),
+    'compass.overview': ok({ ...overview(), update: staleCliInstall().update })
+  } })
+  assert.ok(panel.sees('CLI 1.2.0 → 1.3.0'))
+  assert.ok(panel.button('Update'))
+  assert.deepEqual(panel.inputs('install.check'), [])
+})
+
+test('routing agents follow bucket order, then status order, with unavailable agents last', async () => {
+  const data = overview()
+  const first = data.agents[0]!
+  data.agents.unshift(
+    { ...first, id: 'disabled', skipped: 'excluded by config' },
+    { ...first, id: 'absent', installed: false },
+    { ...first, id: 'off', enabledInOrca: 'no' },
+    { ...first, id: 'signed-out', skipped: 'not signed in or unavailable' }
+  )
+  data.priority.unshift('off')
+  const panel = await open({ requests: { 'compass.overview': ok(data) } })
+  assert.deepEqual(panel.rows('Agents and usage'), ['sample-coder', 'example-agent', 'sample-reviewer', 'sample-planner', 'disabled', 'absent', 'off', 'signed-out'])
+  assert.equal(walk(panel.tree()).filter((node) => node.props.class === 'row-off').length, 4)
+  const fallback = await open({ requests: { 'compass.overview': ok({ ...data, priority: [] }) } })
+  assert.ok(fallback.sees(/Priority unavailable/))
+  assert.equal(fallback.rows('Agents and usage')[0], 'example-agent')
+})
+
+test('automatic status reads wait five minutes, require a visible status tab and never overlap', async () => {
+  const late = deferred<ReturnType<typeof overview>>()
+  let reads = 0
+  const panel = await open({ requests: {
+    'compass.overview': async () => ok(++reads === 2 ? await late.promise : overview()),
+    'settings.read': ok(settingsSnapshot())
+  } })
+  const due = panel.app.state.now + STATUS_INTERVAL
+  assert.equal(STATUS_INTERVAL, 300_000)
+  panel.app.tick(due - 1, true)
+  panel.app.tick(due, false)
+  await panel.press('Install')
+  panel.app.tick(due, true)
+  await panel.press('Settings')
+  panel.app.tick(due, true)
+  assert.equal(reads, 1)
+  await panel.press('Routing')
+  panel.app.tick(due, true)
+  panel.app.tick(due + STATUS_INTERVAL, true)
+  assert.equal(reads, 2)
+  late.resolve(overview())
+  await panel.settle()
+  assert.equal(panel.inputs('history.read').length, 1)
+  await panel.press('Agents')
+  panel.app.tick(due + 2 * STATUS_INTERVAL, true)
+  await panel.settle()
+  assert.equal(reads, 3)
+  assert.ok(panel.sees(/Read /))
+  assert.ok(!panel.names().some((name) => MUTATING.includes(name)))
+})
+
+test('automatic refresh also waits for a worker detail request', async () => {
+  const late = deferred<ReturnType<typeof workerDetail>>()
+  const panel = await open({ tab: 'routing', requests: { 'history.detail': async () => ok(await late.promise) } })
+  panel.app.focusWorker('dsp_sample0002')
+  panel.app.tick(panel.app.state.now + STATUS_INTERVAL, true)
+  assert.equal(panel.inputs('compass.overview').length, 1)
+  late.resolve(workerDetail())
+  await panel.settle()
+})
+
+test('a late change to disabled checks asks again and only sends consent on Check once', async () => {
+  let reads = 0
+  const panel = await open({ requests: {
+    'install.state': () => reads++ ? checksOffInstall() : healthyInstall(),
+    'install.check': (input: unknown) => (input as { confirmed: boolean }).confirmed ? ok(updateInfo()) : { confirm: true }
+  } })
+  await panel.press('Check for updates')
+  assert.ok(panel.titled('Update checks are off'))
+  await panel.press('Check once')
+  assert.deepEqual(panel.inputs('install.check'), [{ confirmed: false }, { confirmed: true }])
+})
+
+test('unsupported commands stay hidden and older releases can still show status', async () => {
+  const panel = await open({ requests: {
+    'install.state': staleProjectInstall(),
+    'compass.capabilities': capabilities({ routeDryRun: false, routeNeeds: false, skillOnlyInstall: false })
+  } })
+  assert.ok(!panel.button('Update'))
+  await panel.press('Install')
+  await panel.press('Details')
+  assert.ok(panel.sees(/does not support installing individual Skills/))
+  assert.ok(!panel.button('Add the Skill for an agent'))
+  await panel.press('Routing')
+  assert.ok(panel.sees(/does not support dry runs/))
+  assert.ok(!panel.button('Custom needs'))
+  assert.deepEqual(panel.inputs('route.preview'), [])
+})
+
+test('Settings exposes favorites and blocked models as separate editable questions', async () => {
+  const panel = await open({ tab: 'settings', requests: { 'settings.read': ok(settingsSnapshot()) } })
+  assert.ok(!panel.sees('Best model'))
+  await panel.press('Which agent should each tier prefer?')
+  await panel.choose('Daily', 'sample-coder')
+  await panel.press(/Which models are blocked/)
+  await panel.toggle('sample-family-a')
+  assert.ok(panel.sees('2 unsaved changes'))
+  assert.equal(panel.app.state.draft?.pins.daily?.agent, 'sample-coder')
+  assert.ok(panel.app.state.draft?.banModels.includes('sample-family-a'))
+  assert.deepEqual(panel.inputs('settings.save'), [])
 })
 
 test('every state draws: each fixture profile on each tab', async () => {

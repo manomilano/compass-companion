@@ -1,4 +1,4 @@
-// The panel <-> worker contract, declared once: src/panel.tsx and src/worker.ts both read it.
+// The panel <-> worker contract, declared once: src/frame/app.ts and src/worker.ts both read it.
 import type { SettingsDraft } from './shared/settings.ts'
 import type {
   Capabilities,
@@ -22,7 +22,7 @@ declare module 'orca' {
     /** Reads what is installed. `inventory` also asks the Skill installer which agents use each copy. */
     'install.state': { input: { inventory?: boolean }; output: InstallState }
     /** Asks npm for the latest release now; only sent from the person's own press. */
-    'install.check': { output: Result<UpdateInfo> }
+    'install.check': { input: { confirmed: boolean }; output: Result<UpdateInfo> | { confirm: true } }
     'install.plan': { input: PlanRequest; output: Result<Plan> }
     'install.retry': { input: { operationId: string }; output: Result<Plan> }
     /** Runs a plan the person confirmed. */

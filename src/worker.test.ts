@@ -149,7 +149,7 @@ test('nothing the worker answers carries the home folder or an address', async (
     operation,
     await worker.request('install.retry', { operationId: operation.id }),
     await worker.request('install.cancel', { operationId: operation.id }),
-    await worker.request('install.check'),
+    await worker.request('install.check', { confirmed: false }),
     await worker.request('compass.capabilities'),
     await worker.request('compass.overview'),
     await worker.request('settings.preview', { draft: { ...settings.value.values, preferRiskLimit: 80 } }),
@@ -350,4 +350,17 @@ test('deactivating the worker stops a running operation', async () => {
   await worker.deactivate()
   for (let turn = 0; turn < 50 && !stopped; turn++) await new Promise((resolve) => setTimeout(resolve, 5))
   assert.equal(stopped, true)
+})
+
+test('an external switch to off requires fresh confirmation before a lookup', async () => {
+  const fake = createFakeSystem()
+  const worker = await mounted(fake, null, [])
+  const state = await worker.request('install.state', { inventory: false })
+  assert.equal(state.update.configuredMode, 'notify')
+  fake.on('cli', 'update-mode --json', json({ configured: 'off' }))
+  fake.on('cli', 'update --check --json', json({ latest: '1.2.3' }))
+  assert.deepEqual(await worker.request('install.check', { confirmed: false }), { confirm: true })
+  assert.ok(!fake.lines().includes('cli update --check --json'))
+  await worker.request('install.check', { confirmed: true })
+  assert.equal(fake.lines().filter((line) => line === 'cli update --check --json').length, 1)
 })

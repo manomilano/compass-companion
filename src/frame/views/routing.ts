@@ -1,7 +1,7 @@
 // P2 and P3: where each tier would go right now, as a table, with the dry run behind a row when
 // it is selected, and below it the workers Orca launched. Every routing request is a dry run and
 // the history is read-only; nothing here can launch a worker or hold quota.
-import { DEMANDS, LEVELS, TIERS, type Demand, type Level, type Result, type RouteOption, type RoutePreview, type WorkerEntry } from '../../shared/types.ts'
+import { DEMANDS, LEVELS, type Demand, type Level, type Result, type RouteOption, type RoutePreview, type WorkerEntry } from '../../shared/types.ts'
 import type { App } from '../app.ts'
 import { orUnknown, percent, workerOutcome, workerTone } from '../format.ts'
 import { h, type VNode } from '../vnode.ts'
@@ -11,8 +11,11 @@ const LEVEL_OPTIONS = LEVELS.map((level) => ({ value: level as string, label: le
 const TITLE: Record<string, string> = { light: 'Light', daily: 'Daily', advanced: 'Advanced', frontier: 'Frontier', custom: 'Custom' }
 
 function routeCells(status: string | null, pick: RouteOption | null) {
-  if (!pick) return { agent: status === 'decide' ? 'Asks you' : 'No route', model: '—', effort: '—' }
-  return { agent: orUnknown(pick.agent), model: orUnknown(pick.model), effort: pick.effort ?? '—' }
+  if (!pick) return { route: status === 'decide' ? 'Asks you' : 'No route', effort: '—' }
+  return {
+    route: [h('strong', null, orUnknown(pick.agent)), ' ', h('span', { class: 'model' }, orUnknown(pick.model))],
+    effort: pick.effort ?? '—'
+  }
 }
 
 function detail(app: App, label: string, result: Result<RoutePreview> | undefined): VNode {
@@ -36,7 +39,7 @@ function detail(app: App, label: string, result: Result<RoutePreview> | undefine
       badge('neutral', 'Preview')
     ),
     pick ? h('div', null, routeChip(pick.agent, pick.model, pick.effort)) : null,
-    facts.length ? muted(facts.join(' · ')) : null,
+    muted('Previewed ', relative(view.previewedAt, app.state.now), facts.length ? ` · ${facts.join(' · ')}` : null),
     view.unexpectedReservation ? callout('danger', 'This dry run reported a reservation', h('p', null, 'That should never happen. Check `orcacompass status` and report it to OrcaCompass.')) : null,
     view.warnings.map((warning) => callout('warning', null, h('p', null, warning))),
     view.options.map((option) => h('p', null, h('strong', null, option.kind), ' ', option.text)),
@@ -44,14 +47,13 @@ function detail(app: App, label: string, result: Result<RoutePreview> | undefine
       ? table({
           label: 'Next in line',
           columns: [
-            { key: 'agent', label: 'Next in line', class: 'name' },
-            { key: 'model', label: 'Model', class: 'mono' },
+            { key: 'route', label: 'Next in line' },
             { key: 'effort', label: 'Effort' },
             { key: 'note', label: 'Note', class: 'wide' }
           ],
           rows: view.alternatives.map((option, index) => ({
             key: String(index),
-            cells: { agent: orUnknown(option.agent), model: orUnknown(option.model), effort: option.effort ?? '—', note: option.blocked ? 'Quota exhausted' : (option.reason ?? '') }
+            cells: { ...routeCells(null, option), note: option.blocked ? 'Quota exhausted' : (option.reason ?? '') }
           }))
         })
       : null,
@@ -101,10 +103,9 @@ function workerCard(app: App, entry: WorkerEntry): VNode {
   const effort = route?.effort ?? (asked?.ok ? asked.value.effort : null)
   const waiting = !route?.model && entry.dispatchId !== null && asked === undefined
   const at = happenedAt(entry)
-  const where = [entry.from, entry.host ? `on ${entry.host}` : null].filter(Boolean).join(' ')
   return h(
     'section',
-    { class: 'card' },
+    { class: 'card worker-detail' },
     h('h3', { class: 'card-title' }, entry.request ?? 'Unknown request'),
     h(
       'div',
@@ -115,7 +116,10 @@ function workerCard(app: App, entry: WorkerEntry): VNode {
     entry.requestDetail && entry.requestDetail !== entry.request ? h('p', { class: 'quote' }, entry.requestDetail) : null,
     keyValues(
       [
-        { label: 'From', value: where || 'Unknown' },
+        { label: 'From', value: entry.from ?? 'Unknown' },
+        { label: 'Workspace', value: entry.workspace ?? 'Unknown' },
+        { label: 'Started by', value: entry.startedBy ?? 'Unknown' },
+        ...(entry.host ? [{ label: 'Host', value: entry.host }] : []),
         ...(entry.location ? [{ label: 'Folder', value: entry.location, mono: true }] : []),
         ...(entry.run ? [{ label: 'Run', value: entry.run }] : []),
         ...(route?.costTier ? [{ label: 'Cost tier', value: route.costTier }] : [])
@@ -138,7 +142,7 @@ function history(app: App): VNode {
   return h(
     'div',
     { class: 'stack' },
-    sectionLabel('Orca workers'),
+    sectionLabel('Worker history'),
     historyError ? failureNote(historyError) : null,
     data?.note ? callout('warning', null, h('p', null, data.note)) : null,
     data
@@ -153,7 +157,7 @@ function history(app: App): VNode {
           ],
           rows: data.entries.map((entry) => {
             const at = happenedAt(entry)
-            return { key: entry.key, cells: { request: entry.request ?? 'Unknown', from: entry.from ?? 'Unknown', result: workerOutcome(entry), when: at === null ? '—' : relative(at, now, true) } }
+            return { key: entry.key, cells: { request: h('span', { class: 'request-text' }, entry.request ?? 'Unknown'), from: h('strong', null, entry.from ?? 'Unknown'), result: workerOutcome(entry), when: at === null ? '—' : relative(at, now, true) } }
           }),
           mode: 'single',
           selected: open ? [open.key] : [],
@@ -165,7 +169,7 @@ function history(app: App): VNode {
         ? skeleton('Asking Orca for its recent workers', 3)
         : null,
     open ? workerCard(app, open) : null,
-    data && data.entries.length > 0 ? muted(open ? null : 'Select a worker to see its request in full and what it ran with. ', data.more ? `These are the newest ${data.entries.length}; Orca has older ones.` : null) : null
+    data && data.entries.length > 0 ? muted(open ? null : 'Select a worker for details. ', data.more ? `Showing the newest ${data.entries.length} workers.` : null) : null
   )
 }
 
@@ -174,37 +178,38 @@ export function routingTab(app: App): VNode {
 
   if (!data) {
     if (loading) return skeleton('Asking OrcaCompass where each tier would go', 5)
-    return unread(error, app.state.installState?.cli.status === 'missing' ? 'Install OrcaCompass to see its routing.' : 'Routing has not been read yet.', () => app.loadRouting())
+    if (app.state.installState?.cli.status === 'missing') return muted('Install OrcaCompass to see its routing.')
+    return unread(error, 'Routing has not been read yet.', () => app.loadRouting())
   }
 
   const custom = routes.custom
   const rows = [
-    ...TIERS.map((tier) => {
-      const row = data.tiers.find((item) => item.tier === tier)
-      return { key: tier as string, cells: { tier: TITLE[tier]!, ...routeCells(row?.status ?? null, row?.pick ?? null) } }
-    }),
+    ...data.tiers.map(({ tier, status, pick }) => ({
+      key: tier, cells: { tier: TITLE[tier]!, ...routeCells(status, pick) }
+    })),
     ...(custom?.ok ? [{ key: 'custom', cells: { tier: TITLE.custom!, ...routeCells(custom.value.status, custom.value.pick) } }] : [])
   ]
 
   return h(
     'div',
     { class: 'stack-lg' },
+    h('div', { class: 'between' }, sectionLabel('Route preview'), muted(loading ? 'Refreshing…' : ['Read ', relative(data.fetchedAt, app.state.now)])),
+    error ? failureNote(error) : null,
     table({
       label: 'Route per tier',
       columns: [
         { key: 'tier', label: 'Tier', class: 'tier' },
-        { key: 'agent', label: 'Agent', class: 'name' },
-        { key: 'model', label: 'Model', class: 'mono' },
+        { key: 'route', label: 'Agent / model' },
         { key: 'effort', label: 'Effort' }
       ],
       rows,
-      mode: 'single',
+      mode: app.state.capabilities?.routeDryRun && !routeBusy ? 'single' : undefined,
       selected: focus ? [focus] : [],
       onSelect: (keys) => app.focusRoute(keys[0] ?? null),
       empty: 'OrcaCompass reported no tiers.'
     }),
-    focus ? detail(app, focus, routeBusy === focus ? undefined : routes[focus]) : muted('Select a tier for its reasons and what comes next. Previews only: nothing is launched or reserved.'),
-    disclosure(app, 'routing.custom', 'Custom needs', () => customNeeds(app, routeBusy !== null)),
+    !app.state.capabilities?.routeDryRun ? muted('This CLI does not support dry runs.') : focus ? detail(app, focus, routeBusy === focus ? undefined : routes[focus]) : muted('Select a tier for a dry run. Nothing is launched or reserved.'),
+    app.state.capabilities?.routeNeeds && app.state.capabilities.routeDryRun ? disclosure(app, 'routing.custom', 'Custom needs', () => customNeeds(app, routeBusy !== null)) : muted('Custom needs are unavailable in this CLI.'),
     h('hr', { class: 'route-line' }),
     history(app)
   )

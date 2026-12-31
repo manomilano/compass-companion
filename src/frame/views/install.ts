@@ -1,35 +1,13 @@
-// P0: what is installed, and confirmed install, update and repair. One table and one primary
-// action; the status word is in the masthead, paths and tool versions sit under Details.
-import type { InstallState, OperationState, Plan, SkillCopy } from '../../shared/types.ts'
-import { outdatedKeys, type App } from '../app.ts'
+import type { InstallState, OperationState, Plan } from '../../shared/types.ts'
+import type { App } from '../app.ts'
 import { orUnknown, OUTCOME_LABEL, OUTCOME_TONE, STATUS_LABEL } from '../format.ts'
 import { h, type VNode } from '../vnode.ts'
-import { actions, badge, busy, button, callout, checkbox, code, disclosure, failureNote, keyValues, muted, relative, select, skeleton, table } from './parts.ts'
-
-const COLUMNS = [
-  { key: 'component', label: 'Component' },
-  { key: 'usedBy', label: 'Used by' },
-  { key: 'state', label: 'State' }
-]
-
-function versionState(version: string | null, label: string): string {
-  return version === null ? label : `${version} · ${label}`
-}
-
-function copyRow(copy: SkillCopy) {
-  // Up to two names fit the column, then a count; Details lists them all.
-  const names = copy.agents === null ? copy.folders : copy.agents.map((agent) => agent.name)
-  const users = names.length === 0 ? 'No agent' : names.length <= 2 ? names.join(', ') : `${names.length} ${copy.agents === null ? 'folders' : 'agents'}`
-  return {
-    key: `copy|${copy.key}`,
-    cells: { component: copy.scope === 'global' ? 'Skill · global' : 'Skill · project', usedBy: users, state: versionState(copy.version, STATUS_LABEL[copy.status]) }
-  }
-}
+import { actions, badge, busy, button, callout, checkbox, code, disclosure, failureNote, keyValues, muted, relative, select, skeleton } from './parts.ts'
 
 function planCard(app: App, value: Plan): VNode {
   return h(
     'section',
-    { class: 'card' },
+    { class: 'card plan', tabindex: '-1' },
     h('h3', { class: 'card-title' }, value.steps.length === 1 ? 'Confirm this step' : `Confirm these ${value.steps.length} steps`),
     value.steps.map((step) =>
       h(
@@ -37,6 +15,7 @@ function planCard(app: App, value: Plan): VNode {
         { class: 'step' },
         h('p', { class: 'strong' }, step.title),
         muted(`${step.scope === 'shared' ? 'Shared by every project' : step.scope === 'global' ? 'Global' : 'This project only'} · target ${step.targetVersion ?? 'latest release'}`),
+        step.scope === 'project' ? muted(step.runsIn) : null,
         code(step.command),
         step.warnings.map((warning) => h('p', { class: 'warn-text' }, warning))
       )
@@ -87,27 +66,42 @@ function addAgents(app: App, state: InstallState, locked: boolean): VNode {
       ],
       (value) => app.set({ newScope: value === 'project' ? 'project' : 'global' })
     ),
-    !projectReady && state.workspace.note ? muted(state.workspace.note) : null,
     agents === null
-      ? actions(button('List my agents', { small: true, disabled: locked || !ready, title: 'Runs the Skill installer through npx, which may contact npm', onPress: () => app.loadInstall(true) }))
+      ? actions(button('List my agents', { kind: !cliMissing && !state.skills.length ? 'primary' : 'plain', small: true, disabled: locked || !ready, title: 'Runs the Skill installer through npx, which may contact npm', onPress: () => app.loadInstall(true) }))
       : agents.length === 0
         ? [muted('No agent is listed yet. Install once from a terminal, where the installer can ask:'), code(scope === 'global' ? 'npx orcacompass install --global' : 'npx orcacompass install')]
         : h('div', { class: 'grid-2' }, agents.map((agent) => checkbox(agent.name, chosen.includes(agent.id), (on) => pick(agent.id, on)))),
-    actions(
+    cliMissing || chosen.length ? actions(
       button(cliMissing ? (chosen.length ? 'Install CLI and Skill' : 'Install CLI') : 'Install Skill', {
-        kind: cliMissing ? 'primary' : 'plain',
+        kind: cliMissing || !state.skills.length ? 'primary' : 'plain',
         disabled: locked || !ready || (!cliMissing && chosen.length === 0),
         onPress: () => app.reviewInstall()
       })
-    )
+    ) : null
   )
 }
 
-function details(state: InstallState): VNode {
+function details(app: App, state: InstallState, locked: boolean): VNode {
+  const { selected, now } = app.state
+  const choose = (key: string, label: string) => checkbox(label, selected.includes(key),
+    (on) => app.set({ selected: on ? [...selected, key] : selected.filter((item) => item !== key) }), { disabled: locked })
+  const current = selected.every((key) => state.skills.find((copy) => `copy|${copy.key}` === key)?.status === 'current')
+  const missing = state.cli.status === 'missing'
+  const release = state.update
+  const canInstall = app.state.capabilities?.skillOnlyInstall
   const tools = state.prerequisites.map((item) => `${item.name === 'node' ? 'Node.js' : item.name} ${item.version ?? 'not found'}`).join(' · ')
   return h(
     'div',
     { class: 'stack' },
+    !missing ? muted(state.cli.statusText) : null,
+    release.lastCheckAt !== null ? muted('Last release check ', relative(release.lastCheckAt, now)) : null,
+    release.lastError ? muted(release.lastError) : null,
+    app.updateKeys(state).length && app.state.capabilities?.updateCheck
+      ? actions(button('Check CLI release', { small: true, disabled: locked || app.state.confirmCheck, onPress: () => app.requestCheck() })) : null,
+    !missing && app.state.capabilities && !app.state.capabilities.updateCheck ? muted('This CLI does not support checking for updates.') : null,
+    !missing && !canInstall ? muted('This CLI does not support installing individual Skills.') : null,
+    state.warnings.map((warning) => muted(warning)),
+    state.cli.status === 'stale' ? choose('cli', 'Update CLI') : null,
     state.cli.installs.map((install) => [
       h('h3', { class: 'sub' }, install.active ? 'CLI' : 'Another CLI on the search path'),
       keyValues([
@@ -116,7 +110,9 @@ function details(state: InstallState): VNode {
       ])
     ]),
     state.skills.map((copy) => [
-      h('h3', { class: 'sub' }, `Skill · ${copy.scope}`),
+      missing || !canInstall
+        ? h('h3', { class: 'sub' }, `Skill · ${copy.scope} · ${copy.version ?? 'Unknown'}`)
+        : choose(`copy|${copy.key}`, `Skill · ${copy.scope} · ${copy.version ?? 'Unknown'} · ${STATUS_LABEL[copy.status]}`),
       keyValues([
         { label: 'Location', value: copy.location, mono: true },
         { label: 'Folders', value: copy.folders.join(', ') },
@@ -125,13 +121,17 @@ function details(state: InstallState): VNode {
         ...(copy.overlap ? [{ label: 'Note', value: 'Also installed in the other scope; which one the agent loads is not verified' }] : [])
       ])
     ]),
+    selected.length ? actions(button(`${current ? 'Reinstall' : 'Update'} selected (${selected.length})`, { disabled: locked, onPress: () => app.reviewSelected() })) : null,
+    !missing && state.skills.length ? actions(button('Load agent details', { title: 'Uses npx and may contact npm', disabled: locked, onPress: () => app.loadInstall(true) })) : null,
+    state.inventoryNote ? muted(state.inventoryNote) : null,
+    missing || (canInstall && state.skills.length) ? disclosure(app, 'install.add', missing ? 'Include the Skill' : 'Add the Skill for an agent', () => addAgents(app, state, locked)) : null,
     muted(`${tools} · Compass Companion ${state.pluginVersion}${state.update.configuredMode ? ` · update checks: ${state.update.configuredMode}` : ''}`)
   )
 }
 
 export function installTab(app: App): VNode {
-  const { installState: state, installBusy, installError: error, checkNote: note, plan, planError, operation, selected, confirmCheck, now } = app.state
-  const locked = installBusy !== null || operation?.status === 'running'
+  const { installState: state, installBusy, installError: error, plan, planError, operation } = app.state
+  const locked = installBusy !== null || operation?.status === 'running' || !!plan
 
   if (!state) {
     return error
@@ -139,89 +139,54 @@ export function installTab(app: App): VNode {
       : skeleton('Reading what is installed')
   }
 
-  const { cli, update: release } = state
-  const cliMissing = cli.status === 'missing'
+  const { cli, skills, workspace } = state
+  const missing = cli.status === 'missing'
   const version = cli.reportedVersion ?? cli.installedVersion
-  const rows = cliMissing
-    ? []
-    : [
-        {
-          key: 'cli',
-          disabled: cli.status !== 'stale',
-          cells: {
-            component: 'CLI',
-            usedBy: 'Every project',
-            state: cli.status === 'stale' ? `${version ?? '?'} → ${release.latest ?? '?'}` : versionState(version, cli.status === 'unknown' ? 'Installed' : STATUS_LABEL[cli.status])
-          }
-        },
-        ...state.skills.map(copyRow)
-      ]
-  const outdated = outdatedKeys(state)
-  const missingTools = state.prerequisites.filter((item) => !item.ok)
-  const picked = selected.filter((key) => rows.some((row) => row.key === key))
-  const allCurrent = picked.every((key) => state.skills.find((copy) => `copy|${copy.key}` === key)?.status === 'current')
-  const recorded = !cliMissing && release.latest !== null && release.source !== 'checked-now' && release.lastCheckAt !== null
-
+  const global = skills.some((copy) => copy.scope === 'global')
+  const project = skills.some((copy) => copy.scope === 'project')
+  const scope = global && project ? 'All projects, plus a separate project copy' : global ? 'All projects' : project ? 'This project only' : 'Not installed'
+  const tools = state.prerequisites.filter((item) => !item.ok)
+  const repair = skills.some((copy) => !['current', 'stale'].includes(copy.status))
+  const conflict = cli.status === 'conflict' || cli.status === 'unreadable'
+  const ready = !locked && !tools.length
+  const context = workspace.location === 'none' ? 'This computer only' : workspace.location === 'remote' ? 'Remote project' : 'Focused project'
+  const adding = app.isOpen('install.details') && app.isOpen('install.add')
+  const stale = (scope: 'global' | 'project') => skills.some((copy) => copy.status === 'stale' && copy.scope === scope)
+  const notices = [
+    cli.status === 'stale' ? 'A newer CLI is available.' : null,
+    stale('project') ? 'This project’s Skill is outdated.' : null,
+    stale('global') ? 'The shared Skill is outdated.' : null
+  ].filter(Boolean)
+  function nextStep(): VNode | null {
+    if (plan || conflict) return null
+    if (missing) return adding ? null : actions(button('Install CLI', { kind: 'primary', disabled: !ready, onPress: () => app.reviewInstall(false) }))
+    if (notices.length) return muted(notices.join(' '))
+    if (!app.state.capabilities?.skillOnlyInstall && (!skills.length || repair)) return muted('Update the CLI to manage individual Skills.')
+    if (!skills.length) return addAgents(app, state!, locked)
+    if (repair) return h('div', { class: 'stack' },
+      muted('Review the Skill copies before replacing them.'),
+      app.isOpen('install.details') ? null : actions(button('Review repairs', { kind: 'primary', onPress: () => app.toggle('install.details') }))
+    )
+    return cli.status === 'current' ? h('p', { class: 'healthy' }, 'Everything is up to date.') : muted('The Skill matches the CLI. No release check on record.')
+  }
   return h(
-    'div',
-    { class: 'stack-lg' },
-    muted(
-      cliMissing
-        ? 'The CLI is installed once and shared by every project.'
-        : release.latest === null
-          ? 'Latest release not checked yet.'
-          : `Latest release ${release.latest}, ${release.source === 'checked-now' ? 'checked just now' : 'as last checked'}`,
-      recorded ? [' ', relative(release.lastCheckAt!, now)] : null
-    ),
+    'div', { class: 'stack-lg' },
     installBusy ? busy(installBusy) : null,
     error ? callout('warning', null, h('p', null, error)) : null,
-    note ? callout('warning', null, h('p', null, note)) : null,
-    missingTools.length
-      ? callout(
-          'warning',
-          'Node.js is needed first',
-          missingTools.map((item) => h('p', null, item.note ?? `${item.name} was not found.`)),
-          muted('Install Node.js 24, then press Refresh.')
-        )
-      : null,
-    state.workspace.location !== 'local' && state.workspace.note ? muted(state.workspace.note) : null,
-    state.warnings.map((warning) => callout('warning', null, h('p', null, warning))),
-
-    cliMissing
-      ? addAgents(app, state, locked)
-      : h(
-          'div',
-          { class: 'stack' },
-          table({ label: 'Installed components', columns: COLUMNS, rows, mode: 'multiple', selected: picked, onSelect: (keys) => app.set({ selected: keys }) }),
-          state.inventoryNote ? muted(state.inventoryNote) : null,
-          confirmCheck
-            ? callout(
-                'warning',
-                'Update checks are off',
-                h('p', null, 'Checking now asks npm once and leaves that setting as it is.'),
-                actions(button('Check once', { small: true, onPress: () => app.checkForUpdates() }), button('Keep off', { small: true, kind: 'ghost', onPress: () => app.set({ confirmCheck: false }) }))
-              )
-            : actions(
-                picked.length
-                  ? button(`${allCurrent ? 'Reinstall' : 'Update'} selected (${picked.length})`, { kind: 'primary', disabled: locked, onPress: () => app.reviewSelected() })
-                  : outdated.length
-                    ? button(`Update all (${outdated.length})`, { kind: 'primary', disabled: locked, onPress: () => app.reviewAll() })
-                    : null,
-                button('Check for updates', { disabled: locked, onPress: () => (release.configuredMode === 'off' ? app.set({ confirmCheck: true }) : app.checkForUpdates()) })
-              )
-        ),
-
     planError ? failureNote(planError) : null,
     plan ? planCard(app, plan) : null,
     operation ? operationCard(app, operation) : null,
-
-    cliMissing
-      ? null
-      : h(
-          'div',
-          { class: 'stack-sm' },
-          disclosure(app, 'install.add', 'Add the Skill for an agent', () => addAgents(app, state, locked), state.skills.length === 0),
-          disclosure(app, 'install.details', 'Details', () => details(state))
-        )
+    h('section', { class: 'card install-summary' },
+      h('div', { class: 'stack-sm' }, muted(context), h('h2', { class: 'label' }, workspace.location === 'none' ? 'No project focused' : orUnknown(workspace.name))),
+      workspace.location !== 'local' && workspace.note ? muted(workspace.note) : null,
+      h('hr'),
+      h('p', null, h('strong', null, 'CLI '), missing ? 'Not installed' : `${orUnknown(version)} · Shared by all projects`),
+      h('p', null, h('strong', null, 'Skill '), scope),
+      tools.length ? callout('warning', tools[0]!.name === 'node' ? 'Node.js is needed first' : 'npm is needed first',
+        tools.map((item) => h('p', null, item.note ?? `${item.name} was not found.`))) : null,
+      conflict ? callout('warning', null, h('p', null, state.warnings[0] ?? cli.statusText)) : null,
+      nextStep()
+    ),
+    disclosure(app, 'install.details', 'Details', () => details(app, state, locked))
   )
 }

@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { activeWorkspace, type WorkspaceHost } from './workspace.ts'
+import { activeWorkspace, knownWorkspaces, type WorkspaceHost } from './workspace.ts'
 
 // Synthetic workspaces: invented ids, names, hosts and paths.
 type Answer = unknown | (() => unknown)
@@ -9,6 +9,7 @@ function host(context: Answer, workspaces: Answer): WorkspaceHost & { calls: str
   const answer = (value: Answer) => (typeof value === 'function' ? (value as () => unknown)() : value)
   return {
     calls,
+    has: () => false,
     call: async (method) => {
       calls.push(method)
       return method === 'workspace.readContext' ? answer(context) : answer(workspaces)
@@ -103,4 +104,13 @@ test('a context without a readable name still identifies the workspace', async (
   assert.equal(active.info.name, null)
   assert.equal(active.info.key, 'ws-sample')
   assert.equal(active.path, 'C:\\work\\sample-project')
+})
+
+test('an older host still supplies the workspace project without the project list', async () => {
+  const stand = host(focused, { workspaces: [{ id: 'ws-sample', name: 'generated-worktree', project: 'Sample tools', path: '/work/topic', hostId: 'local' }] })
+  const directory = await knownWorkspaces(stand)
+  assert.deepEqual(directory.projects, [])
+  assert.deepEqual(stand.calls, ['workspace.list'])
+  assert.equal(directory.workspaces[0]!.project, 'Sample tools')
+  assert.equal((await activeWorkspace(stand)).info.name, 'Sample tools')
 })

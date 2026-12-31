@@ -68,26 +68,42 @@ function more(data: Overview): VNode {
   ])
 }
 
+function unavailable(agent: AgentView, data: Overview): string | null {
+  if (agent.skipped) return shortReason(agent.skipped)
+  if (agent.installed === false) return 'Not installed'
+  if (agent.enabledInOrca === 'no' || data.orcaAgents?.disabled.includes(agent.id)) return 'Off in Orca'
+  if (agent.usage?.status === 'not_signed_in') return 'Not signed in'
+  return null
+}
+
 export function agentsTab(app: App): VNode {
   const { overview: data, overviewBusy: loading, overviewError: error, agentFocus, now } = app.state
 
   if (!data) {
-    if (loading) return skeleton('Asking OrcaCompass for its status', 5)
+    if (app.state.installState?.cli.status === 'missing') return muted('Install OrcaCompass to see agents and usage.')
+    if (loading || !app.state.installState) return skeleton('Asking OrcaCompass for its status', 5)
     return unread(error, 'Agents and usage have not been read yet.', () => app.loadOverview())
   }
 
-  const routing = data.agents.filter((agent) => agent.skipped === null)
+  const routing = data.agents.filter((agent) => !unavailable(agent, data))
+  const inactive = data.agents.filter((agent) => unavailable(agent, data))
+  const priority = data.priority.filter((id) => routing.some((agent) => agent.id === id))
+  // Stable sort keeps unranked agents in status order, including when no order is reported.
+  const rank = (agent: AgentView) => priority.includes(agent.id) ? priority.indexOf(agent.id) : priority.length
+  routing.sort((a, b) => rank(a) - rank(b))
   const focus = data.agents.find((agent) => agent.id === agentFocus) ?? null
-  const rows = data.agents.map((agent) => {
+  const rows = [...routing, ...inactive].map((agent) => {
+    const reason = unavailable(agent, data)
     const top = fullest(agent)
     const used = top ? poolUsed(top) : null
     return {
       key: agent.id,
+      quiet: !!reason,
       cells: {
         agent: agent.id,
-        state: agent.skipped === null ? 'Routing' : shortReason(agent.skipped),
+        state: reason ?? h('span', { class: 'routing-status' }, 'Routing'),
         // No reading is never a zero: "Unknown" where the agent routes, a dash where it does not.
-        used: used !== null ? [h('span', { class: 'used' }, percent(used)), meter(`${agent.id} used`, used, data)] : agent.skipped === null ? 'Unknown' : '—',
+        used: used !== null ? [h('span', { class: 'used' }, percent(used)), meter(`${agent.id} used`, used, data)] : !reason ? 'Unknown' : '—',
         resets: top && top.resetsAt !== null ? relative(top.resetsAt, now, true) : '—'
       }
     }
@@ -96,13 +112,13 @@ export function agentsTab(app: App): VNode {
   return h(
     'div',
     { class: 'stack-lg' },
-    muted(`${routing.length} of ${data.agents.length} agents routing`, loading ? ' · refreshing…' : [' · read ', relative(data.fetchedAt, now)]),
+    h('div', { class: 'between' }, h('h2', { class: 'label' }, `${routing.length} of ${data.agents.length} agents routing`), muted(loading ? 'Refreshing…' : ['Read ', relative(data.fetchedAt, now)])),
     error ? failureNote(error) : null,
     data.warnings.map((warning) => callout('warning', null, h('p', null, warning))),
     table({
       label: 'Agents and usage',
       columns: [
-        { key: 'agent', label: 'Agent', class: 'mono' },
+        { key: 'agent', label: 'Agent', class: 'name' },
         { key: 'state', label: 'State' },
         { key: 'used', label: 'Used', class: 'num' },
         { key: 'resets', label: 'Resets', class: 'wide' }
@@ -113,7 +129,8 @@ export function agentsTab(app: App): VNode {
       onSelect: (keys) => app.set({ agentFocus: keys[0] ?? null }),
       empty: 'OrcaCompass listed no agents.'
     }),
-    focus ? agentDetail(focus, data, now) : muted('Used is the fullest usage window. Select an agent for all of its windows.'),
+    focus ? agentDetail(focus, data, now) : null,
+    muted(priority.length ? 'OrcaCompass priority first.' : 'Priority unavailable. Routing agents follow status order.', ' Used shows the fullest window.'),
     disclosure(app, 'agents.more', 'More', () => more(data))
   )
 }

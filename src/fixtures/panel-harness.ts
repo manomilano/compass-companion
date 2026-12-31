@@ -4,7 +4,7 @@
 import { App, type Bridge, type WorkspaceContext } from '../frame/app.ts'
 import { panel as view } from '../frame/views/shell.ts'
 import { textOf, walk, type VNode } from '../frame/vnode.ts'
-import { capabilities, healthyInstall, history, NOW, WORKSPACE_A } from './views.ts'
+import { capabilities, healthyInstall, history, NOW, overview, WORKSPACE_A } from './views.ts'
 
 export interface Sent {
   name: string
@@ -72,6 +72,7 @@ export async function open(options: { requests?: Record<string, Answer>; tab?: s
     'install.state': healthyInstall(options.workspaceId ?? WORKSPACE_A),
     'compass.capabilities': capabilities(),
     'history.read': history(),
+    'compass.overview': { ok: true, value: overview() },
     ...options.requests
   }
   let pending = 0
@@ -92,9 +93,7 @@ export async function open(options: { requests?: Record<string, Answer>; tab?: s
     readContext: async () => (options.workspaceId === null ? null : workspaceContext(options.workspaceId ?? WORKSPACE_A)),
     onWorkspaceChanged: (handler) => {
       changed = handler
-    },
-    loadTab: () => options.tab ?? null,
-    saveTab: () => undefined
+    }
   }
   const app = new App(bridge, NOW)
 
@@ -132,6 +131,7 @@ export async function open(options: { requests?: Record<string, Answer>; tab?: s
   }
 
   app.start()
+  if (options.tab) app.openTab(options.tab as Parameters<App['openTab']>[0])
   await settle()
 
   return {

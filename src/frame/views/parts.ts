@@ -11,13 +11,13 @@ export function badge(tone: Tone, label: string): VNode {
   return h('span', { class: `badge badge-${tone}` }, label)
 }
 
-/** A route as OrcaCompass prints one: agent · model · effort, ink on gold in the code face. */
+/** A route as OrcaCompass prints one: agent · model · effort. */
 export function routeChip(agent?: string | null, model?: string | null, effort?: string | null): VNode | null {
   const parts = [agent, model, effort].filter((part): part is string => Boolean(part))
   return parts.length ? h('span', { class: 'route-chip' }, parts.join(' · ')) : null
 }
 
-/** A section's name, small and in capitals like the labels on OrcaCompass's own diagrams. */
+/** A section heading. */
 export function sectionLabel(text: string): VNode {
   return h('h2', { class: 'label' }, text)
 }
@@ -102,16 +102,16 @@ export interface Column {
 
 export interface Row {
   key: string
+  quiet?: boolean
   cells: Record<string, Kids>
-  disabled?: boolean
 }
 
 export interface TableOptions {
   label: string
   columns: Column[]
   rows: Row[]
-  /** `single` opens one row, `multiple` ticks any number, absent only lists. */
-  mode?: 'single' | 'multiple'
+  /** A single selection opens its detail below the table. */
+  mode?: 'single'
   selected?: string[]
   onSelect?: (keys: string[]) => void
   empty?: string
@@ -123,10 +123,9 @@ export function table(options: TableOptions): VNode {
   const { columns, rows, mode } = options
   const selected = options.selected ?? []
   const choose = (row: Row): void => {
-    if (row.disabled || !options.onSelect) return
+    if (!options.onSelect) return
     const on = selected.includes(row.key)
-    if (mode === 'single') options.onSelect(on ? [] : [row.key])
-    else options.onSelect(on ? selected.filter((key) => key !== row.key) : [...selected, row.key])
+    options.onSelect(on ? [] : [row.key])
   }
   const onKey = (row: Row) => (event: KeyboardEvent) => {
     if (event.key !== 'Enter' && event.key !== ' ') return
@@ -139,24 +138,15 @@ export function table(options: TableOptions): VNode {
     h(
       'table',
       { 'aria-label': options.label, class: mode ? 'selectable' : undefined },
-      h('thead', null, h('tr', null, mode === 'multiple' ? h('th', { class: 'tick' }, h('span', { class: 'sr' }, 'Select')) : null, columns.map((column) => h('th', { scope: 'col', class: column.class }, column.label)))),
+      h('thead', null, h('tr', null, columns.map((column) => h('th', { scope: 'col', class: column.class }, column.label)))),
       h(
         'tbody',
         null,
-        rows.length === 0 && options.empty ? h('tr', { class: 'empty' }, h('td', { colspan: columns.length + (mode === 'multiple' ? 1 : 0) }, options.empty)) : null,
+        rows.length === 0 && options.empty ? h('tr', { class: 'empty' }, h('td', { colspan: columns.length }, options.empty)) : null,
         rows.map((row) => {
           const on = selected.includes(row.key)
           const cells = columns.map((column) => h('td', { class: column.class }, row.cells[column.key]))
-          if (mode === 'multiple') {
-            const name = String(row.cells[columns[0]!.key] ?? row.key)
-            return h(
-              'tr',
-              { 'data-row': row.key, 'aria-selected': String(on), class: row.disabled ? 'row-off' : undefined },
-              h('td', { class: 'tick' }, h('input', { type: 'checkbox', 'aria-label': `Select ${name}`, checked: on, disabled: row.disabled === true, onchange: () => choose(row) })),
-              cells
-            )
-          }
-          if (mode === 'single') return h('tr', { 'data-row': row.key, 'aria-selected': String(on), tabindex: '0', onclick: () => choose(row), onkeydown: onKey(row) }, cells)
+          if (mode === 'single') return h('tr', { 'data-row': row.key, class: row.quiet ? 'row-off' : undefined, 'aria-selected': String(on), tabindex: '0', onclick: () => choose(row), onkeydown: onKey(row) }, cells)
           return h('tr', { 'data-row': row.key }, cells)
         })
       )
