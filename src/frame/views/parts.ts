@@ -74,11 +74,12 @@ export function relative(at: number, now: number, short = false): VNode {
   return h('time', { datetime: date.toISOString(), title: date.toLocaleString() }, short ? relativeShort(at, now) : relativeLong(at, now))
 }
 
-export function keyValues(items: { label: string; value: Kids; mono?: boolean }[], label?: string): VNode {
+export function keyValues(items: { label: string; value: Kids; mono?: boolean; hint?: string }[], label?: string): VNode {
   return h(
     'dl',
     { class: 'kv', 'aria-label': label },
-    items.map((item) => [h('dt', null, item.label), h('dd', { class: item.mono ? 'mono' : undefined }, item.value)])
+    // A hint says in a sentence what the row means, for the pointer that rests on its name.
+    items.map((item) => [h('dt', { title: item.hint }, item.label), h('dd', { class: item.mono ? 'mono' : undefined }, item.value)])
   )
 }
 
