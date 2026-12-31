@@ -441,6 +441,54 @@ test('Models: the ranking is OrcaCompass’s order for the chosen axis, with a s
   assert.equal(panel.names().filter((name) => MUTATING.includes(name)).length, 0)
 })
 
+test('Models: the headings reorder the list by tier, score or cost, and unknown values stay last', async () => {
+  const panel = await open({ tab: 'models' })
+  const asked = panel.names().length
+  const sorted = (): Record<string, unknown> => Object.fromEntries(walk(panel.tree()).filter((node) => node.tag === 'th' && node.props['aria-sort'] !== undefined).map((node) => [textOf(node), node.props['aria-sort']]))
+  // It opens in OrcaCompass's own order, and says which column that is.
+  assert.deepEqual(panel.rows(MODELS), ['sample-model-9', 'sample-model-7', 'sample-model-4', 'sample-model-1', 'sample-model-x'])
+  assert.deepEqual(sorted(), { Tier: 'none', Coding: 'descending', Cost: 'none' })
+  assert.ok(panel.sees(/5 models, strongest first on coding\./))
+
+  // Cost starts with the cheapest; pressed again it turns round. The model with no cost stays last both ways.
+  await panel.press('Sort by cost')
+  assert.deepEqual(panel.rows(MODELS), ['sample-model-1', 'sample-model-4', 'sample-model-7', 'sample-model-9', 'sample-model-x'])
+  assert.deepEqual(sorted(), { Tier: 'none', Coding: 'none', Cost: 'ascending' })
+  assert.ok(panel.sees(/5 models, cheapest first\./))
+  await panel.press('Sort by cost')
+  assert.deepEqual(panel.rows(MODELS), ['sample-model-9', 'sample-model-7', 'sample-model-4', 'sample-model-1', 'sample-model-x'])
+  assert.ok(panel.sees(/most expensive first\./))
+
+  // Tier starts with the highest; models in one tier keep OrcaCompass's order among themselves.
+  await panel.press('Sort by tier')
+  assert.deepEqual(panel.rows(MODELS), ['sample-model-9', 'sample-model-7', 'sample-model-4', 'sample-model-1', 'sample-model-x'])
+  assert.ok(panel.sees(/highest coding tier first\./))
+  await panel.press('Sort by tier')
+  assert.deepEqual(panel.rows(MODELS), ['sample-model-1', 'sample-model-4', 'sample-model-9', 'sample-model-7', 'sample-model-x'])
+  assert.deepEqual(sorted(), { Tier: 'ascending', Coding: 'none', Cost: 'none' })
+
+  // The score heading goes back to strongest first, then weakest first.
+  await panel.press('Sort by coding')
+  assert.deepEqual(panel.rows(MODELS), ['sample-model-9', 'sample-model-7', 'sample-model-4', 'sample-model-1', 'sample-model-x'])
+  await panel.press('Sort by coding')
+  assert.deepEqual(panel.rows(MODELS), ['sample-model-1', 'sample-model-4', 'sample-model-7', 'sample-model-9', 'sample-model-x'])
+  assert.ok(panel.sees(/weakest first on coding\./))
+
+  // The order holds across a search and another axis, whose own tiers and scores it then uses.
+  await panel.press('Sort by cost')
+  panel.app.set({ modelQuery: 'sample-coder' })
+  assert.deepEqual(panel.rows(MODELS), ['sample-model-7', 'sample-model-9', 'sample-model-x'])
+  panel.app.set({ modelQuery: '' })
+  await panel.press('Agentic')
+  assert.deepEqual(sorted(), { Tier: 'none', Agentic: 'none', Cost: 'ascending' })
+  await panel.press('Sort by tier')
+  // On the agentic axis sample-model-4 is Daily, so it sits below both Frontier models.
+  assert.deepEqual(panel.rows(MODELS).slice(0, 4), ['sample-model-7', 'sample-model-9', 'sample-model-4', 'sample-model-1'])
+
+  // Reordering is done on the page: it asks OrcaCompass nothing beyond the second axis.
+  assert.deepEqual(panel.names().slice(asked), ['models.read'])
+})
+
 test('Models: an opened model shows all three axes, and unknown scores stay unknown', async () => {
   const panel = await open({ tab: 'models' })
   await panel.selectRows(MODELS, ['sample-model-4'])

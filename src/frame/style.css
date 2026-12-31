@@ -153,6 +153,13 @@ table { border-spacing: 0; width: 100%; table-layout: fixed; font-size: 12px; }
 th, td { text-align: left; padding: 10px 9px; }
 th { background: var(--soft); color: var(--muted); font-weight: 520; position: sticky; top: 0; z-index: 1; padding-block: 8px; }
 td { border-top: 1px solid var(--line); }
+/* A heading never wraps or runs into its neighbour: in a narrow sidebar its name is cut short. */
+.sort { color: inherit; font-weight: inherit; display: inline-flex; align-items: center; gap: 4px; border-radius: 4px; max-width: 100%; vertical-align: bottom; }
+.sort-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sort:hover, th[aria-sort=ascending] .sort, th[aria-sort=descending] .sort { color: var(--fg); }
+.sort-mark { flex: none; width: 0; height: 0; border-inline: 3.5px solid transparent; border-top: 5px solid currentColor; opacity: .28; }
+.sort-ascending, .sort-descending { opacity: 1; }
+.sort-ascending { transform: rotate(180deg); }
 td.mono { font-family: inherit; font-size: inherit; }
 tr[tabindex] { scroll-margin-top: 36px; }
 tr:focus-visible { outline-offset: -2px; }
@@ -224,10 +231,10 @@ select, input[type=text], input[type=search] { width: 100%; background: var(--bg
   [aria-label="Worker history"] th:first-child { width: 58%; }
   [aria-label="Agents and usage"] .name { width: 39%; }
   [aria-label="Agents and usage"] .num { width: 25%; }
-  [aria-label="Models"] th:first-child { width: 39%; }
-  [aria-label="Models"] .band { width: 24%; }
+  [aria-label="Models"] th:first-child { width: 37%; }
+  [aria-label="Models"] .band { width: 23%; }
   [aria-label="Models"] .num { width: 23%; }
-  [aria-label="Models"] .cost-col { width: 14%; }
+  [aria-label="Models"] .cost-col { width: 17%; }
   th, td { padding-inline: 7px; }
 }
 @media (max-width: 360px) {
@@ -240,10 +247,12 @@ select, input[type=text], input[type=search] { width: 100%; background: var(--bg
   .mast .btn-primary { max-width: none; }
   .tab-body { padding-top: 13px; }
   th, td { padding-inline: 5px; }
-  [aria-label="Models"] th:first-child { width: 37%; }
-  [aria-label="Models"] .band { width: 25%; }
-  [aria-label="Models"] .num { width: 23%; }
-  [aria-label="Models"] .cost-col { width: 15%; }
+  [aria-label="Models"] th:first-child { width: 34%; }
+  [aria-label="Models"] .band { width: 23%; }
+  [aria-label="Models"] .num { width: 24%; }
+  [aria-label="Models"] .cost-col { width: 19%; }
+  /* Only the column in use keeps its arrow, so the names have the room. */
+  .sort-mark:not(.sort-ascending, .sort-descending) { display: none; }
   .grid-2 { grid-template-columns: 1fr; }
   .grid-3 select { padding-inline: 3px; }
 }

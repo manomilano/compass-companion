@@ -28,6 +28,8 @@ import type {
 } from '../shared/types.ts'
 
 export const STATUS_INTERVAL = 5 * 60_000
+/** What the Models table is ordered by. `score` strongest first is OrcaCompass's own order. */
+export type ModelSort = { by: 'score' | 'tier' | 'cost'; direction: 'ascending' | 'descending' }
 export const TAB_IDS = ['overview', 'models', 'history', 'setup'] as const
 /** The section of the Models tab that shows where each tier would go right now. */
 export const PICKS = 'models.picks'
@@ -103,6 +105,7 @@ export interface State {
   modelAxis: Axis
   /** What the person typed to narrow the model list. */
   modelQuery: string
+  modelSort: ModelSort
   /** The row open in the model list. */
   modelFocus: string | null
 
@@ -218,6 +221,7 @@ export class App {
       rankingError: null,
       modelAxis: 'coding',
       modelQuery: '',
+      modelSort: { by: 'score', direction: 'descending' },
       modelFocus: null,
       routes: {},
       routeBusy: null,
@@ -315,6 +319,13 @@ export class App {
     // Blocking picks from the models OrcaCompass lists, so nothing has to be typed.
     const { rankings, rankingBusy, capabilities, modelAxis } = this.state
     if (id === BLOCKED && this.isOpen(id) && !Object.keys(rankings).length && !rankingBusy && capabilities?.ranking !== false) void this.loadRanking(modelAxis)
+  }
+
+  /** A heading pressed again turns its order round; a new one starts where that column reads best. */
+  sortModels(by: ModelSort['by']): void {
+    const current = this.state.modelSort
+    const first = by === 'cost' ? 'ascending' : 'descending'
+    this.set({ modelSort: { by, direction: current.by === by ? (current.direction === 'ascending' ? 'descending' : 'ascending') : first } })
   }
 
   /** Whether the settings draft differs from what was read. */

@@ -115,6 +115,8 @@ export interface Column {
   label: string
   /** `num` right-aligns, `mono` sets the code face, `wide` hides the column in a narrow sidebar. */
   class?: string
+  /** Makes the heading a button that reorders the rows; `direction` is set on the column in use. */
+  sort?: { direction: 'ascending' | 'descending' | null; hint: string; onSort: () => void }
 }
 
 export interface Row {
@@ -155,7 +157,11 @@ export function table(options: TableOptions): VNode {
     h(
       'table',
       { 'aria-label': options.label, class: mode ? 'selectable' : undefined },
-      h('thead', null, h('tr', null, columns.map((column) => h('th', { scope: 'col', class: column.class }, column.label)))),
+      h('thead', null, h('tr', null, columns.map((column) => column.sort
+        ? h('th', { scope: 'col', class: column.class, 'aria-sort': column.sort.direction ?? 'none' },
+            h('button', { type: 'button', class: 'sort', 'aria-label': `Sort by ${column.label.toLowerCase()}`, title: column.sort.hint, onclick: column.sort.onSort },
+              h('span', { class: 'sort-label' }, column.label), h('span', { class: `sort-mark${column.sort.direction ? ` sort-${column.sort.direction}` : ''}`, 'aria-hidden': 'true' })))
+        : h('th', { scope: 'col', class: column.class }, column.label)))),
       h(
         'tbody',
         null,
