@@ -37,7 +37,7 @@ import { STATUS_INTERVAL } from './frame/app.ts'
 import { patch } from './frame/dom.ts'
 import { workerStatus } from './frame/format.ts'
 import { beyondTitle, statusCounts } from './frame/views/history.ts'
-import { fixRequest } from './frame/views/install.ts'
+import { fixRequest, installVerdict } from './frame/views/install.ts'
 import { textOf, walk, type VNode } from './frame/vnode.ts'
 import type { InstallState } from './shared/types.ts'
 
@@ -136,7 +136,7 @@ test('a confirmed plan runs, is followed to its end, and the state is read again
 test('selecting only the stale project copy plans only that copy', async () => {
   const panel = await open({ requests: { 'install.state': staleProjectInstall(), 'install.plan': ok(plan()) } })
   await panel.press('Setup')
-  await panel.press(/^What is installed/)
+  await panel.press(/^Is OrcaCompass installed correctly\?/)
   // Each copy has its own button, named for what it does to which folder.
   await panel.press(/^Update the Skill in /)
   assert.deepEqual(panel.inputs('install.plan'), [{ workspaceKey: WORKSPACE_A, cli: false, copies: [{ key: PROJECT_COPY_KEY, agentIds: [] }], install: null }])
@@ -145,7 +145,7 @@ test('selecting only the stale project copy plans only that copy', async () => {
 test('a CLI that is not outdated cannot be ticked for an update', async () => {
   const panel = await open()
   await panel.press('Setup')
-  await panel.press(/^What is installed/)
+  await panel.press(/^Is OrcaCompass installed correctly\?/)
   assert.equal(panel.button('Update the CLI'), null)
 })
 
@@ -181,7 +181,7 @@ test('agent names are read from the installer before a Skill plan is built', asy
     requests: { 'install.state': () => (reads++ === 0 ? healthyInstall() : staleProjectInstall()), 'install.plan': ok(plan()) }
   })
   await panel.press('Setup')
-  await panel.press(/^What is installed/)
+  await panel.press(/^Is OrcaCompass installed correctly\?/)
   await panel.press(/^Reinstall the Skill in /)
   const order = panel.sent.filter((item) => item.name === 'install.plan' || (item.name === 'install.state' && (item.input as { inventory: boolean }).inventory)).map((item) => item.name)
   assert.deepEqual(order, ['install.state', 'install.plan'])
@@ -729,7 +729,7 @@ test('Setup: one page holds what is installed and the settings, and a missing CL
   const panel = await open({ tab: 'setup' })
   assert.ok(panel.sees(/Shared by all projects/))
   assert.ok(panel.sees('Which agents can take work?'))
-  assert.ok(panel.button(/^What is installed/))
+  assert.ok(panel.button(/^Is OrcaCompass installed correctly\?/))
   assert.equal(panel.inputs('settings.read').length, 1)
   const clean = await open({ requests: { 'install.state': cleanInstall() } })
   assert.equal(clean.app.state.tab, 'setup')
@@ -935,6 +935,24 @@ test('Settings: Preview effect asks OrcaCompass and changes nothing', async () =
   assert.ok(panel.sees('1 change not applied yet'))
 })
 
+test('Setup: the installation row answers whether OrcaCompass is installed correctly', async () => {
+  const verdict = (state: InstallState) => [installVerdict(state).text, installVerdict(state).tone]
+  assert.deepEqual(verdict(healthyInstall()), ['Yes', 'good'])
+  assert.deepEqual(verdict(cleanInstall()), ['Not installed', 'quiet'])
+  assert.deepEqual(verdict(conflictInstall()), ['Problem', 'caution'])
+  assert.deepEqual(verdict(staleCliInstall()), ['Outdated', 'caution'])
+  assert.deepEqual(verdict(staleProjectInstall()), ['Outdated', 'caution'])
+  assert.deepEqual(verdict({ ...healthyInstall(), skills: [] }), ['No Skill', 'caution'])
+  // A copy no update reaches is not a clean bill of health, even when the rest is current.
+  const stray = globalCopy({ key: 'copy-old', version: null, status: 'unknown', location: '~/.sample-agent/skills/orcacompass', folders: ['.sample-agent'], agents: [] })
+  assert.deepEqual(verdict({ ...healthyInstall(), skills: [globalCopy(), stray] }), ['Needs a look', 'caution'])
+
+  // The row is a question, and its answer is on it before it is opened.
+  const panel = await open({ tab: 'setup' })
+  assert.ok(panel.button('Is OrcaCompass installed correctly? Yes'))
+  assert.equal(panel.button(/^What is installed/), null)
+})
+
 test('Settings: checking for releases is a switch, and unattended updates are never turned on here', async () => {
   const panel = await open({ tab: 'setup', requests: { 'settings.read': ok(settingsSnapshot()) } })
   // The title asks the question and already gives the answer.
@@ -1054,7 +1072,7 @@ test('Install summarizes each scope without a table and hides locations until it
   assert.ok(panel.sees(/Skill All projects/))
   assert.ok(!panel.sees(/node_modules/))
   assert.ok(!walk(panel.tree()).some((node) => node.tag === 'table'))
-  await panel.press(/^What is installed/)
+  await panel.press(/^Is OrcaCompass installed correctly\?/)
   assert.ok(panel.sees(/node_modules/))
   // The two parts are named and explained before their facts.
   assert.ok(panel.sees(/OrcaCompass has two parts/))
@@ -1193,7 +1211,7 @@ test('unsupported commands stay hidden and older releases can still show status'
   } })
   assert.ok(!panel.button('Update'))
   await panel.press('Setup')
-  await panel.press(/^What is installed/)
+  await panel.press(/^Is OrcaCompass installed correctly\?/)
   assert.ok(panel.sees(/does not support installing individual Skills/))
   assert.ok(!panel.button('Install the Skill for another agent'))
   await panel.press('Models')

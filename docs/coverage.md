@@ -14,7 +14,7 @@ shows a command to run yourself, *none* = not in the panel and left untouched.
 | Find the CLI, its version and conflicts | read (Setup) | search path scan, `orcacompass --version` | any | `src/worker/discover.test.ts`, `src/worker/state.test.ts` |
 | Skill copies by scope, version and state | read (Setup) | filesystem scan of agent folders, compared with the Skill bundled in the CLI | any | `src/worker/skills.test.ts` |
 | Agents that use each copy | read (Setup, on request) | `npx -y skills@1 list [--global] --json` | npx | `src/worker/skills.test.ts`, `src/worker/state.test.ts` |
-| Check for a newer release | action (top bar or Setup › What is installed, and where?) | `orcacompass update --check --json` | `update --check` | `src/worker/compass.test.ts`, `src/panel.test.ts` |
+| Check for a newer release | action (top bar or Setup › Is OrcaCompass installed correctly?) | `orcacompass update --check --json` | `update --check` | `src/worker/compass.test.ts`, `src/panel.test.ts` |
 | Install or update the CLI | confirmed action (top bar or Setup) | `npm install -g orcacompass@<version>` | npm | `src/worker/ops.test.ts`, `scripts/integration.mjs` |
 | Install, update or repair a Skill | confirmed action (top bar or Setup) | `orcacompass install --skill-only [--global] --yes --agent <id>` | `--skill-only` | `src/worker/ops.test.ts`, `scripts/integration.mjs` |
 | Agents and their usage windows | read (Agents) | `orcacompass status --json` | `status --json` | `src/worker/model.test.ts`, `src/panel.test.ts` |

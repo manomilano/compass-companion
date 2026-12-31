@@ -105,11 +105,12 @@ export function costBars(tier: string | null): VNode | string {
 
 /**
  * The answer a closed section already gives, shown as a pill at the end of its title. `quiet` is an
- * answer of nothing (none, no, off), `set` one that is in force, `caution` one that can cost money.
+ * answer of nothing (none, no, off), `set` one that is in force, `good` a check that passed, and
+ * `caution` one to look at: it can cost money, or something is wrong.
  */
 export interface SectionValue {
   text: string
-  tone: 'quiet' | 'set' | 'caution'
+  tone: 'quiet' | 'set' | 'good' | 'caution'
 }
 
 export function disclosure(app: App, id: string, title: string, body: () => Kids, byDefault = false, value?: SectionValue): VNode {

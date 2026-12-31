@@ -2,7 +2,7 @@ import type { InstallState, OperationState, Plan, SkillCopy } from '../../shared
 import { strayCopies, type App } from '../app.ts'
 import { orUnknown, OUTCOME_LABEL, OUTCOME_TONE, STATUS_LABEL, STATUS_TONE } from '../format.ts'
 import { h, type VNode } from '../vnode.ts'
-import { actions, badge, busy, button, callout, checkbox, code, disclosure, failureNote, keyValues, muted, relative, skeleton } from './parts.ts'
+import { actions, badge, busy, button, callout, checkbox, code, disclosure, failureNote, keyValues, muted, relative, skeleton, type SectionValue } from './parts.ts'
 
 function planCard(app: App, value: Plan): VNode {
   return h(
@@ -266,10 +266,21 @@ export function installSummary(app: App): VNode {
   )
 }
 
+/** The short answer to whether the installation is sound, in the order the header raises problems. */
+export function installVerdict(state: InstallState): SectionValue {
+  const { cli, skills } = state
+  if (cli.status === 'missing') return { text: 'Not installed', tone: 'quiet' }
+  if (cli.status === 'conflict' || cli.status === 'unreadable') return { text: 'Problem', tone: 'caution' }
+  if (cli.status === 'stale' || skills.some((copy) => copy.status === 'stale')) return { text: 'Outdated', tone: 'caution' }
+  if (skills.length === 0) return { text: 'No Skill', tone: 'caution' }
+  if (strayCopies(state).length) return { text: 'Needs a look', tone: 'caution' }
+  return { text: 'Yes', tone: 'good' }
+}
+
 /** Locations, copies, prerequisites and the by-hand controls, for the person who wants them. */
 export function installDetails(app: App): VNode | null {
   const { installState: state, installBusy, plan, operation } = app.state
   if (!state) return null
   const locked = installBusy !== null || operation?.status === 'running' || !!plan
-  return disclosure(app, 'install.details', 'What is installed, and where?', () => details(app, state, locked))
+  return disclosure(app, 'install.details', 'Is OrcaCompass installed correctly?', () => details(app, state, locked), false, installVerdict(state))
 }

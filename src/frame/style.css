@@ -136,6 +136,7 @@ hr { border: none; border-top: 1px solid var(--line); }
 /* The answer a closed section gives, at the end of its title where the eye lands before the chevron. */
 .disclosure-value { flex: none; padding: 2px 9px; font-size: 12px; font-weight: 600; line-height: 1.45; border-radius: 20px; color: var(--muted); background: color-mix(in srgb, var(--fg) 7%, transparent); }
 .value-set { color: var(--fg); background: color-mix(in srgb, var(--fg) 16%, transparent); }
+.value-good { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
 .value-caution { color: var(--warn); background: color-mix(in srgb, var(--warn) 15%, transparent); }
 .disclosure-toggle:hover, tr[tabindex]:hover { background: var(--soft); }
 .chevron { order: 1; flex: none; margin-left: auto; margin-right: 3px; width: 7px; height: 7px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
