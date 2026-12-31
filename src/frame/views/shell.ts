@@ -6,6 +6,7 @@ import { agentsTab } from './agents.ts'
 import { historyTab } from './history.ts'
 import { modelsTab } from './models.ts'
 import { actions, badge, button, callout } from './parts.ts'
+import { pendingBar } from './settings.ts'
 import { setupTab } from './setup.ts'
 
 const TAB_LABEL: Record<TabId, string> = { overview: 'Agents', models: 'Models', history: 'History', setup: 'Setup' }
@@ -80,9 +81,16 @@ function tabs(app: App): VNode {
   return h(
     'div',
     { class: 'tabs', role: 'tablist', 'aria-label': 'Compass Companion sections' },
-    TAB_IDS.map((id) =>
-      h('button', { type: 'button', role: 'tab', class: 'tab', id: `tab-${id}`, 'data-tab': id, 'aria-selected': String(id === current), tabindex: id === current ? '0' : '-1', onclick: () => app.openTab(id), onkeydown: move }, TAB_LABEL[id])
-    )
+    TAB_IDS.map((id) => {
+      // Settings that are edited but not saved are flagged on their tab, wherever the person is.
+      const unsaved = id === 'setup' && app.settingsDirty()
+      return h(
+        'button',
+        { type: 'button', role: 'tab', class: 'tab', id: `tab-${id}`, 'data-tab': id, 'aria-selected': String(id === current), 'aria-label': unsaved ? `${TAB_LABEL[id]}, changes not applied yet` : undefined, tabindex: id === current ? '0' : '-1', onclick: () => app.openTab(id), onkeydown: move },
+        TAB_LABEL[id],
+        unsaved ? h('span', { class: 'tab-dot', 'aria-hidden': 'true' }) : null
+      )
+    })
   )
 }
 
@@ -103,6 +111,7 @@ export function panel(app: App): VNode {
       ) : null,
       checkNote ? callout('warning', null, h('p', null, checkNote), actions(button('Dismiss notice', { small: true, onPress: () => app.set({ checkNote: null }) }))) : null,
       body(app)
-    )
+    ),
+    pendingBar(app)
   )
 }

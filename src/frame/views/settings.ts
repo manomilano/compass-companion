@@ -3,7 +3,7 @@
 // which keep the keys this panel does not know.
 import { describeChanges, type SettingsDraft } from '../../shared/settings.ts'
 import { TIERS, type SettingsSnapshot, type Tier } from '../../shared/types.ts'
-import { BLOCKED, type App } from '../app.ts'
+import { BLOCKED, PENDING, type App } from '../app.ts'
 import { shortReason } from '../format.ts'
 import { h, type VNode } from '../vnode.ts'
 import { actions, busy, button, callout, checkbox, disclosure, failureNote, muted, sectionLabel, select, skeleton, unread } from './parts.ts'
@@ -100,45 +100,89 @@ function blockedModels(app: App, base: SettingsSnapshot, values: SettingsDraft):
   )
 }
 
-/** The unsaved changes and what to do with them; drawn only while there are any. */
-function pending(app: App, base: SettingsSnapshot, values: SettingsDraft): VNode {
-  const { settingsBusy, settingsPreview: preview, billingAccepted } = app.state
+const isTrouble = (note: string): boolean => note.startsWith('Not saved') || note.includes('not changed')
+
+/**
+ * The bar under every tab while the settings on screen differ from the saved ones, so an edit is
+ * never mistaken for an applied one. It holds the only Save and Discard, opens to show what
+ * changed, and after a save says once how it went.
+ */
+export function pendingBar(app: App): VNode | null {
+  const { snapshot: base, draft: values, settingsBusy, settingsPreview: preview, billingAccepted, settingsError: error, settingsNotes: notes } = app.state
+  if (!base || !values) return null
   const changes = describeChanges(base.values, values)
+
+  if (!changes.length) {
+    if (!notes.length) return null
+    const trouble = notes.some(isTrouble)
+    return h(
+      'footer',
+      { class: `savebar savebar-${trouble ? 'pending' : 'success'}`, role: 'status' },
+      trouble ? h('div', { class: 'savebar-detail' }, notes.map((note) => h('p', null, note))) : null,
+      h(
+        'div',
+        { class: 'savebar-row' },
+        h('p', { class: 'savebar-text' }, h('span', { class: 'savebar-dot', 'aria-hidden': 'true' }), trouble ? 'Not everything was saved' : 'Saved and applied. New workers use these settings.'),
+        button('OK', { small: true, onPress: () => app.set({ settingsNotes: [] }) })
+      )
+    )
+  }
+
   const needsBilling = changes.some((change) => change.billing)
   const cannotSave = base.unsupported.includes('Saving from this panel')
   const canSave = settingsBusy === null && !cannotSave && (!needsBilling || billingAccepted)
+  // What needs an answer or reports a problem is never left folded away.
+  const open = needsBilling || error !== null || preview !== null || app.isOpen(PENDING)
+  const count = changes.length === 1 ? '1 change not applied yet' : `${changes.length} changes not applied yet`
   return h(
-    'section',
-    { class: 'card card-pending' },
-    h('h3', { class: 'card-title' }, changes.length === 1 ? '1 unsaved change' : `${changes.length} unsaved changes`),
+    'footer',
+    { class: 'savebar savebar-pending', role: 'region', 'aria-label': 'Settings not applied yet' },
+    open
+      ? h(
+          'div',
+          { class: 'savebar-detail' },
+          h(
+            'ul',
+            { class: 'changes' },
+            changes.map((change) => h('li', null, h('span', { class: 'strong' }, change.label), h('span', { class: 'muted' }, `${change.before} → ${change.after}`)))
+          ),
+          needsBilling
+            ? callout('warning', 'This can lead to billed usage', checkbox('I understand an account without quota data may be charged per use', billingAccepted, (on) => app.set({ billingAccepted: on })))
+            : null,
+          error ? failureNote(error) : null,
+          error?.code === 'changed_externally' ? actions(button('Reload', { small: true, onPress: () => app.loadSettings() })) : null,
+          preview
+            ? [
+                preview.warnings.map((warning) => callout('warning', null, h('p', null, warning))),
+                muted(
+                  preview.tiers?.length
+                    ? `With these changes: ${preview.tiers.map((tier) => `${tier.tier} → ${tier.pick ? [tier.pick.agent, tier.pick.model].filter(Boolean).join(' · ') : 'no route'}`).join('; ')}.`
+                    : 'OrcaCompass accepts these changes. They do not change where tiers go.'
+                )
+              ]
+            : app.state.capabilities?.setupPreview
+              ? actions(button('Preview effect', { kind: 'ghost', small: true, disabled: settingsBusy !== null, onPress: () => app.reviewSettings() }))
+              : null
+        )
+      : null,
     h(
-      'ul',
-      { class: 'changes' },
-      changes.map((change) => h('li', null, h('span', { class: 'strong' }, change.label), h('span', { class: 'muted' }, `${change.before} → ${change.after}`)))
-    ),
-    needsBilling
-      ? callout('warning', 'This can lead to billed usage', checkbox('I understand an account without quota data may be charged per use', billingAccepted, (on) => app.set({ billingAccepted: on })))
-      : null,
-    preview
-      ? [
-          preview.warnings.map((warning) => callout('warning', null, h('p', null, warning))),
-          muted(
-            preview.tiers?.length
-              ? `With these changes: ${preview.tiers.map((tier) => `${tier.tier} → ${tier.pick ? [tier.pick.agent, tier.pick.model].filter(Boolean).join(' · ') : 'no route'}`).join('; ')}.`
-              : 'OrcaCompass accepts these changes. They do not change where tiers go.'
-          )
-        ]
-      : null,
-    actions(
-      button('Save', { kind: 'primary', disabled: !canSave, title: cannotSave ? 'The installed OrcaCompass cannot save from here' : undefined, onPress: () => app.saveSettings() }),
-      button('Discard', { kind: 'ghost', disabled: settingsBusy !== null, onPress: () => app.discardDraft() }),
-      preview || !app.state.capabilities?.setupPreview ? null : button('Preview effect', { kind: 'ghost', disabled: settingsBusy !== null, onPress: () => app.reviewSettings() })
+      'div',
+      { class: 'savebar-row' },
+      h(
+        'button',
+        { type: 'button', class: 'savebar-toggle', 'aria-expanded': String(open), title: 'Show what changed', onclick: () => app.toggle(PENDING) },
+        h('span', { class: 'savebar-dot', 'aria-hidden': 'true' }),
+        h('span', null, settingsBusy ?? count),
+        h('span', { class: 'chevron', 'aria-hidden': 'true' })
+      ),
+      button('Discard', { kind: 'ghost', small: true, disabled: settingsBusy !== null, onPress: () => app.discardDraft() }),
+      button('Save', { kind: 'primary', small: true, disabled: !canSave, title: cannotSave ? 'The installed OrcaCompass cannot save from here' : needsBilling && !billingAccepted ? 'Tick the billing notice first' : 'Apply these settings', onPress: () => app.saveSettings() })
     )
   )
 }
 
 export function settingsSections(app: App): VNode {
-  const { snapshot: base, draft: values, settingsBusy, settingsError: error, settingsNotes: notes, confirmReset } = app.state
+  const { snapshot: base, draft: values, settingsBusy, settingsError: error, confirmReset } = app.state
 
   if (!base || !values) {
     if (settingsBusy || !error) return skeleton('Reading the settings', 4)
@@ -152,9 +196,8 @@ export function settingsSections(app: App): VNode {
     'div',
     { class: 'stack-lg' },
     settingsBusy ? busy(settingsBusy) : null,
-    error ? failureNote(error) : null,
-    error?.code === 'changed_externally' ? actions(button('Reload', { onPress: () => app.loadSettings() })) : null,
-    notes.map((note) => callout(note.startsWith('Not saved') || note.includes('not changed') ? 'warning' : 'success', null, h('p', null, note))),
+    // While there are unsaved changes, a failed save is reported beside Save, in the bar.
+    error && !dirty ? failureNote(error) : null,
     base.unsupported.length ? callout('warning', 'Needs a newer OrcaCompass', h('p', null, `${base.unsupported.join(', ')}.`)) : null,
 
     agents(app, base, values),
@@ -193,6 +236,6 @@ export function settingsSections(app: App): VNode {
           )
         : actions(button('Reset to defaults…', { small: true, kind: 'ghost', disabled: settingsBusy !== null, onPress: () => app.set({ confirmReset: true }) }))
     ]),
-    dirty ? pending(app, base, values) : muted('Changes apply to all projects after you save.')
+    muted(dirty ? 'Not applied yet. Save or Discard in the bar below.' : 'Nothing changes until you press Save. Saved settings apply to all projects.')
   )
 }

@@ -449,7 +449,7 @@ test('the one Refresh reads the open tab again, and leaves unsaved settings alon
   await panel.press('Refresh')
   assert.equal(asked('settings.read'), 2)
   assert.equal(asked('install.state'), installs + 2)
-  assert.ok(panel.sees('1 unsaved change'))
+  assert.ok(panel.sees('1 change not applied yet'))
   assert.equal(panel.names().filter((name) => MUTATING.includes(name)).length, 0)
 })
 
@@ -474,12 +474,12 @@ test('tabs load their data once, and remember which one is selected', async () =
 test('Settings: an edit is a draft; Discard drops it and Save sends it with the fingerprint', async () => {
   const saved = settingsSnapshot({ fingerprint: 'sample-fingerprint-2', values: { ...settingsSnapshot().values, agents: { 'example-agent': true, 'sample-coder': false } } })
   const panel = await open({ tab: 'setup', requests: { 'settings.read': ok(settingsSnapshot()), 'settings.save': ok({ snapshot: saved, notes: ['Routing preferences saved.'] }) } })
-  assert.ok(!panel.sees(/unsaved change/))
+  assert.ok(!panel.sees(/not applied yet/))
   await panel.toggle('sample-coder')
-  assert.ok(panel.sees('1 unsaved change'))
+  assert.ok(panel.sees('1 change not applied yet'))
   assert.ok(!panel.names().includes('settings.save'), 'editing saves nothing')
   await panel.press('Discard')
-  assert.ok(!panel.sees(/unsaved change/))
+  assert.ok(!panel.sees(/not applied yet/))
   assert.equal(panel.checked('sample-coder'), true)
 
   await panel.toggle('sample-coder')
@@ -487,17 +487,49 @@ test('Settings: an edit is a draft; Discard drops it and Save sends it with the 
   const [request] = panel.inputs('settings.save') as { draft: { agents: Record<string, boolean> }; fingerprint: string }[]
   assert.equal(request?.fingerprint, 'sample-fingerprint-1')
   assert.equal(request?.draft.agents['sample-coder'], false)
-  assert.ok(panel.sees('Routing preferences saved.'))
-  assert.ok(!panel.sees(/unsaved change/))
+  assert.ok(panel.sees(/Saved and applied/))
+  await panel.press('OK')
+  assert.ok(!panel.sees(/Saved and applied/))
+  assert.ok(!panel.sees(/not applied yet/))
+})
+
+test('Settings: an unsaved edit stays in view on every tab until it is saved or discarded', async () => {
+  const panel = await open({ tab: 'setup' })
+  const setupTab = () => walk(panel.tree()).find((node) => node.props.role === 'tab' && node.props['data-tab'] === 'setup')!
+  const bar = () => walk(panel.tree()).find((node) => node.tag === 'footer')
+  assert.equal(bar(), undefined)
+  assert.equal(setupTab().props['aria-label'], undefined)
+
+  await panel.toggle('sample-coder')
+  assert.match(textOf(bar()!), /1 change not applied yet/)
+  assert.equal(setupTab().props['aria-label'], 'Setup, changes not applied yet')
+  // Folded by default: one line with the only Save and Discard. It opens to show what changed.
+  assert.ok(!panel.sees(/used → not used/))
+  await panel.press(/1 change not applied yet/)
+  assert.ok(panel.sees(/used → not used/))
+
+  // Leaving Setup does not hide it, and it can be saved or dropped from anywhere.
+  for (const tab of ['Agents', 'Models', 'History']) {
+    await panel.press(tab)
+    assert.match(textOf(bar()!), /1 change not applied yet/, tab)
+    assert.ok(panel.button('Save') && panel.button('Discard'), tab)
+  }
+  assert.deepEqual(panel.inputs('settings.save'), [])
+  await panel.press('Discard')
+  assert.equal(bar(), undefined)
+  assert.equal(setupTab().props['aria-label'], undefined)
+  assert.deepEqual(panel.inputs('settings.save'), [])
 })
 
 test('Settings: Preview effect asks OrcaCompass and changes nothing', async () => {
   const panel = await open({ tab: 'setup', requests: { 'settings.read': ok(settingsSnapshot()), 'settings.preview': ok(settingsPreview()) } })
   await panel.toggle('sample-coder')
+  // What changed, and its preview, open from the bar that holds Save.
+  await panel.press(/change not applied yet/)
   await panel.press('Preview effect')
   assert.equal(panel.inputs('settings.preview').length, 1)
   assert.ok(!panel.names().includes('settings.save'))
-  assert.ok(panel.sees('1 unsaved change'))
+  assert.ok(panel.sees('1 change not applied yet'))
 })
 
 test('Settings: a billed route cannot be saved before it is acknowledged', async () => {
@@ -523,7 +555,7 @@ test('Settings: a change made outside the panel is reported and the draft is kep
   await panel.toggle('sample-coder')
   await panel.press('Save')
   assert.ok(panel.sees(/changed outside this panel/))
-  assert.ok(panel.sees('1 unsaved change'), 'the draft is still there')
+  assert.ok(panel.sees('1 change not applied yet'), 'the draft is still there')
   assert.ok(panel.button('Reload'))
 })
 
@@ -532,9 +564,9 @@ test('Settings: Reset asks first and only proposes a draft', async () => {
   await panel.press('Advanced settings')
   await panel.press('Reset to defaults…')
   assert.ok(panel.titled('Reset routing preferences?'))
-  assert.ok(!panel.sees(/unsaved change/))
+  assert.ok(!panel.sees(/not applied yet/))
   await panel.press('Reset')
-  assert.ok(panel.sees(/unsaved changes/))
+  assert.ok(panel.sees(/changes not applied yet/))
   assert.ok(!panel.names().includes('settings.save'))
 })
 
@@ -698,7 +730,7 @@ test('Settings exposes favorites and blocked models as separate editable questio
   await panel.choose('Daily', 'sample-coder')
   await panel.press(/Which models are blocked/)
   await panel.toggle('sample-family-a')
-  assert.ok(panel.sees('2 unsaved changes'))
+  assert.ok(panel.sees('2 changes not applied yet'))
   assert.equal(panel.app.state.draft?.pins.daily?.agent, 'sample-coder')
   assert.ok(panel.app.state.draft?.banModels.includes('sample-family-a'))
   assert.deepEqual(panel.inputs('settings.save'), [])
@@ -722,7 +754,7 @@ test('Setup: a single model is blocked by picking it from OrcaCompass’s list, 
   assert.ok(panel.app.state.draft?.banModels.includes('sample-model-4'))
   assert.ok(panel.checked('sample-model-4'), 'it is listed as blocked, and can be unticked')
   assert.ok(!offered().includes('sample-model-4'))
-  assert.ok(panel.sees('1 unsaved change'))
+  assert.ok(panel.sees('1 change not applied yet'))
   // A value that is not on the list is never added, whatever reaches the control.
   await panel.choose('Block one model', 'not-a-listed-model')
   assert.equal(panel.button('Block')?.props.disabled, true)

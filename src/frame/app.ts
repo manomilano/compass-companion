@@ -32,6 +32,8 @@ export const TAB_IDS = ['overview', 'models', 'history', 'setup'] as const
 export const PICKS = 'models.picks'
 /** The section of Setup where models are blocked; its list of models is the ranking's. */
 export const BLOCKED = 'settings.blocked'
+/** The list of changes inside the bar that holds Save and Discard. */
+export const PENDING = 'settings.pending'
 export type TabId = (typeof TAB_IDS)[number]
 
 export type RequestName = keyof PluginRequests
@@ -621,7 +623,7 @@ export class App {
     if (!current || this.state.settingsBusy) return
     // No key may be undefined: a request with one is refused by the host as not JSON.
     // A changed draft needs a fresh review before it can be saved.
-    this.set({ draft: change(current), settingsPreview: null, billingAccepted: false })
+    this.set({ draft: change(current), settingsPreview: null, billingAccepted: false, settingsNotes: [] })
   }
 
   discardDraft(): void {

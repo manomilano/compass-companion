@@ -64,7 +64,7 @@ code, .mono { font: .94em/1.45 var(--orca-font-mono, ui-monospace), monospace; }
 .inline-field { align-items: end; }
 .inline-field .field { flex: 1; }
 hr { border: none; border-top: 1px solid var(--line); }
-.panel { display: grid; height: 100dvh; grid-template-rows: auto auto minmax(0,1fr); }
+.panel { display: grid; height: 100dvh; grid-template-rows: auto auto minmax(0,1fr) auto; }
 .mast {
   display: flex; align-items: center; gap: 8px; padding: 14px var(--pad) 12px;
   background: linear-gradient(180deg, var(--soft), var(--bg));
@@ -88,6 +88,20 @@ hr { border: none; border-top: 1px solid var(--line); }
   background: var(--surface); color: var(--fg);
   box-shadow: 0 1px 3px #0001, 0 0 0 1px var(--line);
 }
+.tab-dot, .savebar-dot { display: inline-block; flex: none; border-radius: 50%; background: var(--warn); }
+.tab-dot { width: 6px; height: 6px; margin-left: 5px; vertical-align: 1px; }
+.savebar-dot { width: 8px; height: 8px; }
+.savebar-success .savebar-dot { background: var(--ok); }
+.savebar {
+  display: flex; flex-direction: column; gap: 8px; padding: 8px var(--pad); font-size: 12px;
+  background: var(--surface); border-top: 1px solid color-mix(in srgb, var(--warn) 55%, var(--line)); box-shadow: 0 -8px 18px #0003;
+}
+.savebar-success { border-top-color: color-mix(in srgb, var(--ok) 55%, var(--line)); }
+.savebar-row, .savebar-toggle, .savebar-text { display: flex; align-items: center; gap: 8px; }
+.savebar-toggle, .savebar-text { flex: 1; min-height: 29px; text-align: left; font-weight: 600; }
+.savebar-detail { display: flex; flex-direction: column; gap: 8px; max-height: 38dvh; overflow-y: auto; scrollbar-width: thin; }
+.savebar .chevron { order: 0; margin-left: 2px; transform: rotate(-135deg); }
+.savebar [aria-expanded=true] .chevron { transform: rotate(45deg); }
 .tab-body { overflow: auto; scroll-padding-block: 10px; padding: 18px var(--pad) 24px; scrollbar-width: thin; }
 .tab-body > * + * { margin-top: 12px; }
 .btn, .icon-btn, select, input[type=text], input[type=search] {
@@ -216,6 +230,8 @@ select, input[type=text], input[type=search] { width: 100%; background: var(--bg
 @media (prefers-reduced-motion: no-preference) {
   .tab, .segment, .btn, .icon-btn, .switch input, .switch input::before, .chevron, tr { transition: background-color .15s, color .15s, transform .15s; }
   .spin { animation: spin .9s linear infinite; }
+  .savebar { animation: rise .18s ease-out; }
+  @keyframes rise { from { transform: translateY(100%); } }
   .skeleton-line { animation: pulse 1.4s ease-in-out infinite alternate; }
   @keyframes spin { to { transform: rotate(360deg); } }
   @keyframes pulse { to { opacity: .5; } }
