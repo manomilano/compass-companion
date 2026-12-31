@@ -111,7 +111,8 @@ function list(app: App, data: ModelRanking): (VNode | null)[] {
         { key: 'model', label: 'Model' },
         // The same Light to Frontier names a job's tier uses in Setup and in the picks below.
         { key: 'band', label: 'Tier', class: 'band' },
-        { key: 'score', label: AXIS_LABEL[axis], class: 'num', sort: sortBy('score', `Order by ${AXIS_LABEL[axis].toLowerCase()} score`) },
+        // The picker above says which kind of work; the column is always that work's score.
+        { key: 'score', label: 'Score', class: 'num', sort: sortBy('score', `Order by ${AXIS_LABEL[axis].toLowerCase()} score`) },
         { key: 'cost', label: 'Cost', class: 'cost-col', sort: sortBy('cost', 'Order by cost') }
       ],
       rows: shown.map((model) => {

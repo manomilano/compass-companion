@@ -547,23 +547,23 @@ test('Models: the score and cost headings reorder the list, and unknown values s
   const sorted = (): Record<string, unknown> => Object.fromEntries(walk(panel.tree()).filter((node) => node.tag === 'th' && node.props['aria-sort'] !== undefined).map((node) => [textOf(node), node.props['aria-sort']]))
   // It opens in OrcaCompass's own order, and says which column that is.
   assert.deepEqual(panel.rows(MODELS), ['sample-model-9', 'sample-model-7', 'sample-model-4', 'sample-model-1', 'sample-model-x'])
-  assert.deepEqual(sorted(), { Coding: 'descending', Cost: 'none' })
+  assert.deepEqual(sorted(), { Score: 'descending', Cost: 'none' })
   assert.ok(!panel.button('Sort by tier'), 'the tier follows from the score, so it has no order of its own')
   assert.ok(panel.sees(/5 models, strongest first on coding\./))
 
   // Cost starts with the cheapest; pressed again it turns round. The model with no cost stays last both ways.
   await panel.press('Sort by cost')
   assert.deepEqual(panel.rows(MODELS), ['sample-model-1', 'sample-model-4', 'sample-model-7', 'sample-model-9', 'sample-model-x'])
-  assert.deepEqual(sorted(), { Coding: 'none', Cost: 'ascending' })
+  assert.deepEqual(sorted(), { Score: 'none', Cost: 'ascending' })
   assert.ok(panel.sees(/5 models, cheapest first\./))
   await panel.press('Sort by cost')
   assert.deepEqual(panel.rows(MODELS), ['sample-model-9', 'sample-model-7', 'sample-model-4', 'sample-model-1', 'sample-model-x'])
   assert.ok(panel.sees(/most expensive first\./))
 
   // The score heading goes back to strongest first, then weakest first.
-  await panel.press('Sort by coding')
+  await panel.press('Sort by score')
   assert.deepEqual(panel.rows(MODELS), ['sample-model-9', 'sample-model-7', 'sample-model-4', 'sample-model-1', 'sample-model-x'])
-  await panel.press('Sort by coding')
+  await panel.press('Sort by score')
   assert.deepEqual(panel.rows(MODELS), ['sample-model-1', 'sample-model-4', 'sample-model-7', 'sample-model-9', 'sample-model-x'])
   assert.ok(panel.sees(/weakest first on coding\./))
 
@@ -573,8 +573,8 @@ test('Models: the score and cost headings reorder the list, and unknown values s
   assert.deepEqual(panel.rows(MODELS), ['sample-model-7', 'sample-model-9', 'sample-model-x'])
   panel.app.set({ modelQuery: '' })
   await panel.press('Agentic')
-  assert.deepEqual(sorted(), { Agentic: 'none', Cost: 'ascending' })
-  await panel.press('Sort by agentic')
+  assert.deepEqual(sorted(), { Score: 'none', Cost: 'ascending' })
+  await panel.press('Sort by score')
   // The agentic axis has its own scores: there sample-model-7 leads sample-model-9.
   assert.deepEqual(panel.rows(MODELS).slice(0, 4), ['sample-model-7', 'sample-model-9', 'sample-model-4', 'sample-model-1'])
 

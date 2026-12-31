@@ -228,7 +228,8 @@ tr[aria-selected=true] td:first-child { box-shadow: inset 2px 0 var(--primary); 
 .segments { display: flex; padding: 3px; gap: 2px; background: var(--soft); border-radius: var(--radius); }
 .segment { flex: 1; min-height: 27px; font-size: 12px; font-weight: 550; color: var(--muted); border-radius: calc(var(--radius) - 2px); }
 .segment:hover { color: var(--fg); }
-.segment[aria-checked=true] { background: var(--surface); color: var(--fg); box-shadow: 0 1px 3px #0001, 0 0 0 1px var(--line); }
+/* The chosen one is filled and outlined, so it stands apart on a dark panel as well as a light one. */
+.segment[aria-checked=true] { background: color-mix(in srgb, var(--fg) 17%, var(--bg)); color: var(--fg); font-weight: 650; box-shadow: 0 0 0 1px color-mix(in srgb, var(--fg) 42%, var(--bg)); }
 .request-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .route-chip { display: inline-block; font-weight: 560; color: var(--route); background: color-mix(in srgb, var(--route) 10%, transparent); padding: 5px 9px; border-radius: 6px; }
 .model { color: var(--muted); display: block; margin-top: 1px; }
