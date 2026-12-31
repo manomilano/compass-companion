@@ -230,7 +230,8 @@ export function describeCopies(
       scope: copy.scope,
       location: redact(copy.realDir),
       folders: [...copy.folders].sort(),
-      // A loaded inventory that does not list this folder means no agent is linked to it.
+      // A loaded inventory that does not list this folder: the installer links no agent to it.
+      // That is not proof nobody reads it. An agent with its own skills folder can hold a real copy here.
       agents: entries === null ? null : (entry?.agents ?? []),
       ...classifyCopy(copy, bundled, cliVersion),
       overlap: copy.folders.some((folder) => foldersByScope[other].has(folder))

@@ -110,7 +110,7 @@ function details(app: App, state: InstallState, locked: boolean): VNode {
       ])
     ]),
     state.skills.map((copy) => [
-      // A copy no agent reads cannot be reinstalled for anyone, so it is not offered for selection.
+      // A copy the installer links to no agent cannot be reinstalled by key, so it is not offered for selection.
       missing || !canInstall || copy.agents?.length === 0
         ? h('h3', { class: 'sub' }, `Skill · ${copy.scope} · ${copy.version ?? 'Unknown'}`)
         : choose(`copy|${copy.key}`, `Skill · ${copy.scope} · ${copy.version ?? 'Unknown'} · ${STATUS_LABEL[copy.status]}`),
@@ -119,8 +119,8 @@ function details(app: App, state: InstallState, locked: boolean): VNode {
         { label: 'Folders', value: copy.folders.join(', ') },
         ...(copy.agents?.length ? [{ label: 'Agents', value: copy.agents.map((agent) => agent.name).join(', ') }] : []),
         { label: 'State', value: copy.statusText },
-        ...(copy.agents?.length === 0 ? [{ label: 'Used by', value: 'No agent the Skill installer lists reads this folder, so nothing updates it. It is likely left over from an older release. Delete the folder yourself if you do not need it.' }] : []),
-        ...(!copy.agents && !['current', 'stale'].includes(copy.status) ? [{ label: 'Used by', value: 'Not checked yet. Load agent details to see whether any agent still reads this folder.' }] : []),
+        ...(copy.agents?.length === 0 ? [{ label: 'Used by', value: 'The Skill installer does not list this folder on its own, so nothing here updates it. An agent that reads this folder directly still loads this copy: check before removing it.' }] : []),
+        ...(!copy.agents && !['current', 'stale'].includes(copy.status) ? [{ label: 'Used by', value: 'Not checked yet. Load agent details to see which agents the Skill installer links to this folder.' }] : []),
         ...(copy.overlap ? [{ label: 'Note', value: 'Also installed in the other scope; which one the agent loads is not verified' }] : [])
       ])
     ]),

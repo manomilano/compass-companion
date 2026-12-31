@@ -24,7 +24,7 @@ export function headline(state: InstallState): { tone: Tone; label: string } {
   ].filter(Boolean)
   if (updates.length) return { tone: 'warning', label: updates.join(' · ') }
   if (skills.length === 0) return { tone: 'warning', label: 'No Skill' }
-  // One good copy is enough for the agents that read it. A leftover copy beside it is explained
+  // One good copy is enough for the agents that read it. An odd copy beside it is explained
   // in Setup, not raised here: the header only names what needs doing.
   if (!skills.some((copy) => copy.status === 'current')) return { tone: 'warning', label: 'Skill needs a look' }
   return cli.status !== 'current' ? { tone: 'neutral', label: 'Installed' } : { tone: 'success', label: 'Up to date' }
