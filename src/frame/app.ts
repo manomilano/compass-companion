@@ -133,11 +133,15 @@ export function rowKeys(state: InstallState): string[] {
 }
 
 /**
- * What Update all covers: the CLI when a newer release is known, and copies that are plainly
- * older. Edited, unversioned or newer copies are only ever replaced when selected by hand.
+ * What Update covers: the CLI when a newer release is known, and the Skill copies that follow it.
+ * A release carries its own Skill, so a copy that matches today's CLI is updated with it instead
+ * of being left one release behind. Edited, unversioned or newer copies are only ever replaced
+ * when selected by hand.
  */
 export function outdatedKeys(state: InstallState): string[] {
-  return [...(state.cli.status === 'stale' ? ['cli'] : []), ...state.skills.filter((copy) => copy.status === 'stale').map((copy) => `copy|${copy.key}`)]
+  const cli = state.cli.status === 'stale'
+  const follows = state.skills.filter((copy) => copy.status === 'stale' || (cli && copy.status === 'current'))
+  return [...(cli ? ['cli'] : []), ...follows.map((copy) => `copy|${copy.key}`)]
 }
 
 /** A copy is refreshed for every agent that reads it, which is what the installer does anyway. */

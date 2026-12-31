@@ -18,9 +18,12 @@ OrcaCompass itself lives here:
 
 The panel opens on **Agents** when the CLI is installed and **Setup** otherwise.
 The top bar keeps the installed version, status and **Refresh** for the open tab in view.
-**Check for updates** asks npm once. If checks are off, you first choose whether to make an
-exception. When an update is known, the bar names the new CLI version or outdated Skill and
-offers **Update**. Review the agents, scope, target and exact commands before pressing **Run**.
+**Check for updates** asks npm once for the latest release, which is the CLI and its Skill
+together; Skill copies are then compared with the Skill that CLI carries. If checks are off,
+you first choose whether to make an exception. When an update is known, the bar names it and
+offers **Update**: one plan for the CLI and the Skill copies that follow it, so a copy is not
+left one release behind. Copies you edited, or whose version cannot be read, are only replaced
+when you pick them yourself. Review the agents, scope, target and exact commands before pressing **Run**.
 
 | Tab | What you get |
 | --- | --- |

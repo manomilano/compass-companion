@@ -154,7 +154,7 @@ export function installSummary(app: App): VNode {
   const adding = app.isOpen('install.details') && app.isOpen('install.add')
   const stale = (scope: 'global' | 'project') => skills.some((copy) => copy.status === 'stale' && copy.scope === scope)
   const notices = [
-    cli.status === 'stale' ? 'A newer CLI is available.' : null,
+    cli.status === 'stale' ? (skills.length ? 'A newer release of the CLI and its Skill is available.' : 'A newer CLI is available.') : null,
     stale('project') ? 'This project’s Skill is outdated.' : null,
     stale('global') ? 'The shared Skill is outdated.' : null
   ].filter(Boolean)

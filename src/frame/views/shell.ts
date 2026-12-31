@@ -15,9 +15,11 @@ export function headline(state: InstallState): { tone: Tone; label: string } {
   const { cli, skills } = state
   if (cli.status === 'missing') return { tone: 'neutral', label: 'Not installed' }
   if (cli.status === 'conflict' || cli.status === 'unreadable') return { tone: 'danger', label: STATUS_LABEL[cli.status] }
+  // A release is the CLI and its Skill together, so one line names both when copies follow it.
+  const together = cli.status === 'stale' && skills.some((copy) => copy.status === 'current' || copy.status === 'stale')
   const updates = [
-    cli.status === 'stale' ? `CLI ${cli.reportedVersion ?? cli.installedVersion} → ${state.update.latest}` : null,
-    skills.some((copy) => copy.status === 'stale') ? 'Skill outdated' : null
+    cli.status === 'stale' ? `${together ? 'CLI and Skill' : 'CLI'} ${cli.reportedVersion ?? cli.installedVersion} → ${state.update.latest}` : null,
+    cli.status !== 'stale' && skills.some((copy) => copy.status === 'stale') ? 'Skill outdated' : null
   ].filter(Boolean)
   if (updates.length) return { tone: 'warning', label: updates.join(' · ') }
   if (skills.some((copy) => copy.status !== 'current')) return { tone: 'warning', label: 'Review Skill' }
@@ -58,7 +60,7 @@ function masthead(app: App): VNode {
     ),
     update
       ? button('Update', { kind: 'primary', small: true, disabled: locked, onPress: () => app.reviewAll() })
-      : button(checking ? 'Checking…' : checked ? 'CLI up to date' : 'Check for updates', { small: true, disabled: locked || unavailable || app.state.confirmCheck, title: unavailable ? 'Requires an installed CLI with update checks' : 'Ask npm for the latest release', onPress: () => app.requestCheck() }),
+      : button(checking ? 'Checking…' : checked ? 'No updates' : 'Check for updates', { small: true, disabled: locked || unavailable || app.state.confirmCheck, title: unavailable ? 'Requires an installed CLI with update checks' : 'Ask npm for the latest release of the CLI and its Skill', onPress: () => app.requestCheck() }),
     h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Refresh', title: again.tooltip, disabled: again.disabled, onclick: () => again.run() }, refreshIcon())
   )
 }

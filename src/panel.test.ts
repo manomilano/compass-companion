@@ -9,6 +9,7 @@ import {
   cleanInstall,
   cliStep,
   conflictInstall,
+  GLOBAL_COPY_KEY,
   globalCopy,
   healthyInstall,
   history,
@@ -130,6 +131,25 @@ test('a CLI that is not outdated cannot be ticked for an update', async () => {
   await panel.press('Setup')
   await panel.press('Installation details')
   assert.ok(!panel.sees('Update CLI'))
+})
+
+test('a newer release updates the CLI and the Skill that follows it in one plan', async () => {
+  const steps = [cliStep({ command: 'npm install -g orcacompass@1.3.0', targetVersion: '1.3.0' }), skillStep({ targetVersion: '1.3.0' })]
+  const panel = await open({ requests: { 'install.state': staleCliInstall(), 'install.plan': ok(plan(steps)) } })
+  const header = walk(panel.tree()).find((node) => node.tag === 'header')!
+  assert.match(textOf(header), /CLI and Skill 1\.2\.0 → 1\.3\.0/)
+  await panel.press('Update')
+  assert.deepEqual(panel.inputs('install.plan'), [{ workspaceKey: WORKSPACE_A, cli: true, copies: [{ key: GLOBAL_COPY_KEY, agentIds: [] }], install: null }])
+  assert.ok(panel.sees(/Confirm these 2 steps/))
+  assert.deepEqual(panel.inputs('install.run'), [])
+  const setup = await open({ tab: 'setup', requests: { 'install.state': staleCliInstall() } })
+  assert.ok(setup.sees(/newer release of the CLI and its Skill/))
+
+  // With nothing newer on record the check says so for both, and offers no update.
+  const current = await open({ requests: { 'install.state': { ...staleProjectInstall(), skills: [globalCopy()] }, 'install.check': ok(updateInfo({ latest: '1.2.0' })) } })
+  await current.press('Check for updates')
+  assert.ok(current.button('No updates'))
+  assert.ok(!current.button('Update'))
 })
 
 test('an edited or unversioned copy is never part of Update all', async () => {
@@ -556,11 +576,12 @@ test('the header offers one confirmed update for both CLI and project Skill, fro
   const steps = [cliStep({ command: 'npm install -g orcacompass@1.3.0', targetVersion: '1.3.0' }), skillStep({ targetVersion: '1.3.0' })]
   const panel = await open({ tab: 'history', requests: { 'install.state': state, 'install.plan': ok(plan(steps)) } })
   const header = walk(panel.tree()).find((node) => node.tag === 'header')!
-  assert.match(textOf(header), /CLI 1\.2\.0 → 1\.3\.0 · Skill outdated/)
+  assert.match(textOf(header), /CLI and Skill 1\.2\.0 → 1\.3\.0/)
   assert.ok(!panel.button('Check for updates'))
   await panel.press('Update')
   assert.equal(panel.app.state.tab, 'setup')
-  assert.deepEqual(panel.inputs('install.plan'), [{ workspaceKey: WORKSPACE_A, cli: true, copies: [{ key: PROJECT_COPY_KEY, agentIds: [] }], install: null }])
+  // The copy that matches today's CLI is updated with it, not left one release behind.
+  assert.deepEqual(panel.inputs('install.plan'), [{ workspaceKey: WORKSPACE_A, cli: true, copies: [{ key: GLOBAL_COPY_KEY, agentIds: [] }, { key: PROJECT_COPY_KEY, agentIds: [] }], install: null }])
   assert.ok(panel.sees(/Confirm these 2 steps/))
   assert.ok(panel.sees('npm install -g orcacompass@1.3.0'))
   assert.ok(panel.sees(/This project only · target 1\.3\.0/))
@@ -574,7 +595,7 @@ test('a cached newer CLI from status is compared with disk and shown in the head
     'install.state': () => reads++ === 0 ? healthyInstall() : staleCliInstall(),
     'compass.overview': ok({ ...overview(), update: staleCliInstall().update })
   } })
-  assert.ok(panel.sees('CLI 1.2.0 → 1.3.0'))
+  assert.ok(panel.sees('CLI and Skill 1.2.0 → 1.3.0'))
   assert.ok(panel.button('Update'))
   assert.deepEqual(panel.inputs('install.check'), [])
 })

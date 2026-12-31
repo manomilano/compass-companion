@@ -110,7 +110,10 @@ test('a plan names every step exactly and changes nothing', async () => {
   assert.deepEqual(plan.steps.map((step) => step.title), ['Update the OrcaCompass CLI from 1.2.3', 'Install the Skill for Example Agent', 'Install the Skill for Sample Coder'])
   assert.deepEqual(plan.steps.map((step) => step.runsIn), ['your user folder, as a global npm package', 'your user folder (every project)', 'your user folder (every project)'])
   assert.ok(plan.steps[0]!.warnings.some((warning) => /shared: every project and agent/.test(warning)))
-  assert.ok(plan.steps[0]!.warnings.some((warning) => /Skill copies are not changed by this step/.test(warning)))
+  // Both copies are in the plan, so none is left behind the new CLI; a CLI-only plan says which are.
+  assert.ok(!plan.steps[0]!.warnings.some((warning) => /older than the CLI/.test(warning)))
+  const alone = await planned(ops, { ...request, cli: true, copies: [] })
+  assert.ok(alone.steps[0]!.warnings.some((warning) => /Skill copies not listed here are not changed/.test(warning)))
   assert.ok(plan.notes.some((note) => /skills@1/.test(note) && /Telemetry is turned off/.test(note)))
   assert.ok(plan.notes.some((note) => /Skills that are not listed stay as they are/.test(note)))
   assert.equal(plan.workspaceKey, 'ws-a')

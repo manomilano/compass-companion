@@ -96,7 +96,10 @@ export class Operations {
       const warnings: string[] = ['The CLI is shared: every project and agent on this computer uses the new version at once.']
       if (state.update.automaticOn) warnings.push('Unattended updates are on. OrcaCompass may be installing this release itself; a manual install can overlap with it.')
       if (state.cli.installs.length > 1) warnings.push('More than one installation is on the search path. npm changes its own global one, which may not be the one that runs.')
-      if (state.skills.length) warnings.push('Skill copies are not changed by this step and will then be older than the CLI until they are updated.')
+      // Only copies left out of this plan fall behind; the ones listed are updated right after the CLI.
+      if (state.skills.some((copy) => !request.copies.some((selection) => selection.key === copy.key))) {
+        warnings.push('Skill copies not listed here are not changed and will then be older than the CLI until they are updated.')
+      }
       steps.push({
         id: 'cli',
         kind: 'cli',
