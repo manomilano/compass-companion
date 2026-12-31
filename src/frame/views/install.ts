@@ -1,5 +1,5 @@
-import type { InstallState, OperationState, Plan } from '../../shared/types.ts'
-import type { App } from '../app.ts'
+import type { InstallState, OperationState, Plan, SkillCopy } from '../../shared/types.ts'
+import { strayCopies, type App } from '../app.ts'
 import { orUnknown, OUTCOME_LABEL, OUTCOME_TONE, STATUS_LABEL } from '../format.ts'
 import { h, type VNode } from '../vnode.ts'
 import { actions, badge, busy, button, callout, checkbox, code, disclosure, failureNote, keyValues, muted, relative, select, skeleton } from './parts.ts'
@@ -132,6 +132,57 @@ function details(app: App, state: InstallState, locked: boolean): VNode {
   )
 }
 
+/**
+ * A request to hand to a coding agent. The panel can see that a folder holds a different Skill,
+ * but not which agent reads it, so the agent is asked to find out and to use OrcaCompass's own
+ * installer, which replaces the copy in place.
+ */
+export function fixRequest(state: InstallState, copies: SkillCopy[], skillOnly: boolean): string {
+  const one = copies.length === 1
+  const version = state.cli.reportedVersion ?? state.cli.installedVersion
+  const known = state.cli.bundledSkillVersion !== null
+  const scopes = new Set(copies.map((copy) => copy.scope))
+  const command = (scope: 'global' | 'project'): string => `orcacompass install --skill-only${scope === 'global' ? ' --global' : ''} --yes --agent <agent id>`
+  // Each command sits on a line of its own, so it is read and copied whole.
+  const how = !skillOnly
+    ? [`Work out which agent reads ${one ? 'that folder' : 'each folder'} and reinstall the Skill for it with the OrcaCompass installer.`]
+    : scopes.size === 2
+      ? [`Work out which agent reads each folder and reinstall the Skill for it. For a copy in my home folder:`, command('global'), 'For a copy inside a project, run from that project:', command('project')]
+      : [`Work out which agent reads ${one ? 'that folder' : 'each folder'} and reinstall the Skill for it${scopes.has('global') ? '' : ', from inside the project'}:`, command(scopes.has('global') ? 'global' : 'project')]
+  return [
+    `The OrcaCompass Skill ${one ? 'copy' : 'copies'} at ${copies.map((copy) => copy.location).join(' and ')} ${known ? `${one ? 'does' : 'do'} not match` : 'cannot be confirmed to match'} the Skill bundled with the installed OrcaCompass CLI${version ? ` ${version}` : ''}.`,
+    ...how,
+    `Then confirm the Skill file there matches the bundled one. Do not delete ${one ? 'the folder' : 'a folder'} without replacing it.`
+  ].join('\n')
+}
+
+/** The alert for copies no update reaches: what is wrong, and a request ready to hand to an agent. */
+function strayNote(app: App, state: InstallState, copies: SkillCopy[]): VNode {
+  const one = copies.length === 1
+  const known = state.cli.bundledSkillVersion !== null
+  const canInstall = app.state.capabilities?.skillOnlyInstall === true
+  const request = fixRequest(state, copies, canInstall)
+  const version = state.cli.reportedVersion ?? state.cli.installedVersion
+  return callout(
+    'warning',
+    known ? (one ? 'A Skill copy is out of sync' : `${copies.length} Skill copies are out of sync`) : (one ? 'A Skill copy cannot be checked' : `${copies.length} Skill copies cannot be checked`),
+    copies.map((copy) => h('p', null, h('span', { class: 'mono' }, copy.location), h('br'), copy.statusText)),
+    h('p', null, known
+      ? `An agent that reads ${one ? 'this folder' : 'these folders'} follows a different Skill than CLI ${version ?? 'the installed one'} expects, and updates do not reach ${one ? 'it' : 'them'}.`
+      : `The panel cannot tell whether ${one ? 'this copy matches' : 'these copies match'} the installed CLI, and updates do not reach ${one ? 'it' : 'them'}.`),
+    h('p', { class: 'strong' }, 'Ask your coding agent to fix it:'),
+    h('div', { class: 'quote request' }, request.split('\n').map((line) => line.startsWith('orcacompass ')
+      // A command wraps between its words only, never inside a flag.
+      ? h('code', null, (line.match(/<[^>]+>|\S+/g) ?? []).flatMap((word, index) => [index ? ' ' : null, h('span', { class: 'nowrap' }, word)]))
+      : h('p', null, line))),
+    actions(
+      button('Copy request', { kind: 'primary', small: true, onPress: () => app.copyText(request) }),
+      canInstall && !(app.isOpen('install.details') && app.isOpen('install.add')) ? button('Reinstall for an agent here', { small: true, kind: 'ghost', title: 'Pick the agent that reads this folder and install the current Skill for it', onPress: () => app.openReinstall() }) : null
+    ),
+    app.state.copyNote ? h('p', { class: 'muted', role: 'status' }, app.state.copyNote) : null
+  )
+}
+
 /** What is installed and the next step, with any plan or running operation above it. */
 export function installSummary(app: App): VNode {
   const { installState: state, installBusy, installError: error, plan, planError, operation } = app.state
@@ -150,11 +201,7 @@ export function installSummary(app: App): VNode {
   const project = skills.some((copy) => copy.scope === 'project')
   const scope = global && project ? 'All projects, plus a separate project copy' : global ? 'All projects' : project ? 'This project only' : 'Not installed'
   const tools = state.prerequisites.filter((item) => !item.ok)
-  // Copies that cannot be compared or were edited. Beside a good copy they are only a footnote;
-  // when no copy is good they are the thing to look at.
-  const odd = skills.filter((copy) => !['current', 'stale'].includes(copy.status))
-  const good = skills.some((copy) => copy.status === 'current' || copy.status === 'stale')
-  const repair = odd.length > 0 && !good
+  const stray = strayCopies(state)
   const conflict = cli.status === 'conflict' || cli.status === 'unreadable'
   const ready = !locked && !tools.length
   const context = workspace.location === 'none' ? 'This computer only' : workspace.location === 'remote' ? 'Remote project' : 'Focused project'
@@ -169,12 +216,10 @@ export function installSummary(app: App): VNode {
     if (plan || conflict) return null
     if (missing) return adding ? null : actions(button('Install CLI', { kind: 'primary', disabled: !ready, onPress: () => app.reviewInstall(false) }))
     if (notices.length) return muted(notices.join(' '))
-    if (!app.state.capabilities?.skillOnlyInstall && (!skills.length || repair)) return muted('Update the CLI to manage individual Skills.')
+    if (!app.state.capabilities?.skillOnlyInstall && !skills.length) return muted('Update the CLI to manage individual Skills.')
     if (!skills.length) return addAgents(app, state!, locked)
-    if (repair) return h('div', { class: 'stack' },
-      muted('Review the Skill copies before replacing them.'),
-      app.isOpen('install.details') ? null : actions(button('Review repairs', { kind: 'primary', onPress: () => app.toggle('install.details') }))
-    )
+    // The alert below says what is wrong; a line calling everything fine would contradict it.
+    if (stray.length) return null
     return cli.status === 'current' ? h('p', { class: 'healthy' }, 'Everything is up to date.') : muted('The Skill matches the CLI. No release check on record.')
   }
   return h(
@@ -194,12 +239,7 @@ export function installSummary(app: App): VNode {
         tools.map((item) => h('p', null, item.note ?? `${item.name} was not found.`))) : null,
       conflict ? callout('warning', null, h('p', null, state.warnings[0] ?? cli.statusText)) : null,
       nextStep(),
-      odd.length && good && !plan
-        ? h('div', { class: 'row' },
-            muted(odd.length === 1 ? 'One more Skill copy is on this computer that updates leave alone.' : `${odd.length} more Skill copies are on this computer that updates leave alone.`),
-            app.isOpen('install.details') ? null : button('Show', { small: true, kind: 'ghost', onPress: () => app.toggle('install.details') })
-          )
-        : null
+      stray.length && !missing && !plan ? strayNote(app, state, stray) : null
     )
   )
 }

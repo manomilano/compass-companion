@@ -26,6 +26,7 @@ import {
   staleCliInstall,
   staleProjectInstall,
   TWO_STEPS,
+  unknownVersionInstall,
   updateInfo,
   workerDetail,
   workerEntry,
@@ -34,6 +35,7 @@ import {
 } from './fixtures/views.ts'
 import { STATUS_INTERVAL } from './frame/app.ts'
 import { patch } from './frame/dom.ts'
+import { fixRequest } from './frame/views/install.ts'
 import { textOf, walk, type VNode } from './frame/vnode.ts'
 import type { InstallState } from './shared/types.ts'
 
@@ -409,37 +411,88 @@ test('Models: a release without a ranking says so and asks for nothing', async (
   assert.ok(failed.button('Try again'))
 })
 
-test('an unversioned Skill copy beside a good one is a footnote, not a warning', async () => {
+test('a Skill copy no update reaches is raised, with a request to hand to an agent', async () => {
   const older = globalCopy({ key: 'copy-old', version: null, status: 'unknown', statusText: 'Unknown version: this copy carries no reliable version stamp.', location: '~/.sample-agent/skills/orcacompass', folders: ['.sample-agent'], agents: [] })
   const state: InstallState = { ...staleProjectInstall(), skills: [globalCopy({ agents: [{ id: 'example-agent', name: 'Example Agent' }] }), older] }
-  const panel = await open({ tab: 'setup', requests: { 'install.state': state } })
-  const header = walk(panel.tree()).find((node) => node.tag === 'header')!
-  assert.match(textOf(header), /Up to date/)
-  assert.ok(!panel.sees(/Review Skill|needs a look/))
-  assert.ok(!panel.button('Update') && !panel.button('Review repairs'))
-  assert.ok(panel.sees('Everything is up to date.'))
-  assert.ok(panel.sees(/One more Skill copy is on this computer that updates leave alone/))
+  const panel = await open({ requests: { 'install.state': state } })
 
-  // Opened, it says why nothing updates it without claiming it is unused, and it cannot be ticked
-  // for a reinstall that would fail.
-  await panel.press('Show')
+  // Raised on every tab: in the header, which leads to Setup, and on the Setup tab itself.
+  const header = (): VNode => walk(panel.tree()).find((node) => node.tag === 'header')!
+  assert.match(textOf(header()), /Skill copy out of sync/)
+  assert.ok(!panel.sees(/Up to date|Everything is up to date/))
+  assert.equal(walk(panel.tree()).find((node) => node.props['data-tab'] === 'setup')!.props['aria-label'], 'Setup, needs attention')
+  const link = walk(header()).find((node) => node.tag === 'button' && /Skill copy out of sync/.test(textOf(node)))!
+  ;(link.props.onclick as () => void)()
+  await panel.settle()
+  assert.equal(panel.app.state.tab, 'setup')
+
+  // Setup says which folder, why it matters and what to ask for. It never claims the copy is unused.
+  const note = panel.titled('A Skill copy is out of sync')!
+  assert.match(textOf(note), /~\/\.sample-agent\/skills\/orcacompass/)
+  assert.match(textOf(note), /An agent that reads this folder follows a different Skill than CLI 1\.2\.0 expects/)
+  assert.match(textOf(note), /Ask your coding agent to fix it/)
+  assert.ok(!panel.sees(/left over|Delete the folder yourself/))
+  assert.ok(!panel.button('Update'))
+
+  await panel.press('Copy request')
+  assert.equal(panel.copied.length, 1)
+  assert.equal(panel.copied[0], fixRequest(state, [older], true))
+  assert.match(panel.copied[0]!, /^The OrcaCompass Skill copy at ~\/\.sample-agent\/skills\/orcacompass does not match the Skill bundled with the installed OrcaCompass CLI 1\.2\.0\./)
+  assert.match(panel.copied[0]!, /reinstall the Skill for it:\norcacompass install --skill-only --global --yes --agent <agent id>\n/)
+  assert.match(panel.copied[0]!, /Do not delete the folder without replacing it\.$/)
+  assert.ok(panel.sees(/Copied\. Paste it to your coding agent\./))
+  // Nothing was run or changed by asking.
+  assert.ok(!panel.names().some((name) => name === 'install.plan' || name === 'install.run'))
+
+  // The by-hand way: the same installer, for the agent the person picks.
+  await panel.press('Reinstall for an agent here')
+  assert.ok(panel.app.isOpen('install.details') && panel.app.isOpen('install.add'))
   assert.ok(panel.sees(/The Skill installer does not list this folder on its own/))
-  assert.ok(panel.sees(/An agent that reads this folder directly still loads this copy/))
-  assert.ok(!panel.sees(/left over|Delete the folder/))
   const boxes = walk(panel.tree()).filter((node) => node.tag === 'label' && /^Skill · /.test(textOf(node))).map((node) => textOf(node))
   assert.equal(boxes.length, 1)
   assert.match(boxes[0]!, /1\.2\.0 · Current/)
 
-  // Before the installer has been asked, the panel says so instead of guessing.
+  // A page refused the clipboard says so; the request stays on the page to select.
+  const refused = await open({ tab: 'setup', clipboard: false, requests: { 'install.state': state } })
+  await refused.press('Copy request')
+  assert.ok(refused.sees(/Could not copy from here\. Select the text above and copy it\./))
+  assert.ok(refused.sees('orcacompass install --skill-only --global --yes --agent <agent id>'))
+  assert.equal(textOf(walk(refused.tree()).find((node) => typeof node.props.class === 'string' && node.props.class.includes('request'))!).replace(/\s+/g, ''), fixRequest(state, [older], true).replace(/\s+/g, ''))
+
+  // Before the installer has been asked, the details say so instead of guessing who reads it.
   const unasked = await open({ tab: 'setup', requests: { 'install.state': { ...state, skills: [state.skills[0]!, { ...older, agents: null }] } } })
-  await unasked.press('Show')
+  await unasked.press('Reinstall for an agent here')
   assert.ok(unasked.sees(/Not checked yet\. Load agent details/))
   assert.ok(!unasked.sees(/does not list this folder/))
 
-  // With no good copy at all, it is the thing to look at.
-  const only = await open({ tab: 'setup', requests: { 'install.state': { ...state, skills: [older] } } })
-  assert.match(textOf(walk(only.tree()).find((node) => node.tag === 'header')!), /Skill needs a look/)
-  assert.ok(only.button('Review repairs'))
+  // A healthy installation shows none of it.
+  const healthy = await open({ tab: 'setup' })
+  assert.ok(!healthy.titled(/Skill cop/) && !healthy.button('Copy request'))
+  assert.equal(walk(healthy.tree()).find((node) => node.props['data-tab'] === 'setup')!.props['aria-label'], undefined)
+})
+
+test('the request names the right command per scope and does not overstate what is known', () => {
+  const state = staleProjectInstall()
+  const home = globalCopy({ key: 'a', status: 'modified', location: '~/.sample-agent/skills/orcacompass' })
+  const inProject = { ...globalCopy({ key: 'b', status: 'unknown', location: 'sample-project/.sample-agent/skills/orcacompass' }), scope: 'project' as const }
+  assert.match(fixRequest(state, [inProject], true), /from inside the project:\norcacompass install --skill-only --yes --agent <agent id>\n/)
+  const both = fixRequest(state, [home, inProject], true)
+  assert.match(both, /^The OrcaCompass Skill copies at .+ and .+ do not match/)
+  assert.match(both, /For a copy in my home folder:\norcacompass install --skill-only --global --yes --agent <agent id>\nFor a copy inside a project, run from that project:\norcacompass install --skill-only --yes --agent <agent id>\n/)
+  // An older CLI has no Skill-only install to name.
+  assert.match(fixRequest(state, [home], false), /reinstall the Skill for it with the OrcaCompass installer\./)
+  assert.ok(!/--skill-only/.test(fixRequest(state, [home], false)))
+  // With nothing to compare against, it does not say the copy differs.
+  const blind = unknownVersionInstall()
+  assert.match(fixRequest(blind, blind.skills, true), /cannot be confirmed to match the Skill bundled with the installed OrcaCompass CLI\./)
+})
+
+test('a copy that cannot be compared is raised as needing a look, not as out of sync', async () => {
+  const panel = await open({ tab: 'setup', requests: { 'install.state': unknownVersionInstall() } })
+  assert.match(textOf(walk(panel.tree()).find((node) => node.tag === 'header')!), /Skill needs a look/)
+  const note = panel.titled('A Skill copy cannot be checked')!
+  assert.match(textOf(note), /The panel cannot tell whether this copy matches the installed CLI/)
+  assert.ok(panel.button('Copy request'))
 })
 
 test('Setup: one page holds what is installed and the settings, and a missing CLI shows no settings', async () => {

@@ -1,5 +1,5 @@
 import type { InstallState } from '../../shared/types.ts'
-import { TAB_IDS, type App, type TabId } from '../app.ts'
+import { strayCopies, TAB_IDS, type App, type TabId } from '../app.ts'
 import { STATUS_LABEL, type Tone } from '../format.ts'
 import { h, type VNode } from '../vnode.ts'
 import { agentsTab } from './agents.ts'
@@ -12,7 +12,7 @@ import { setupTab } from './setup.ts'
 const TAB_LABEL: Record<TabId, string> = { overview: 'Agents', models: 'Models', history: 'History', setup: 'Setup' }
 
 /** Summarize the installation without relying on color. */
-export function headline(state: InstallState): { tone: Tone; label: string } {
+export function headline(state: InstallState): { tone: Tone; label: string; opens?: TabId } {
   const { cli, skills } = state
   if (cli.status === 'missing') return { tone: 'neutral', label: 'Not installed' }
   if (cli.status === 'conflict' || cli.status === 'unreadable') return { tone: 'danger', label: STATUS_LABEL[cli.status] }
@@ -24,9 +24,10 @@ export function headline(state: InstallState): { tone: Tone; label: string } {
   ].filter(Boolean)
   if (updates.length) return { tone: 'warning', label: updates.join(' · ') }
   if (skills.length === 0) return { tone: 'warning', label: 'No Skill' }
-  // One good copy is enough for the agents that read it. An odd copy beside it is explained
-  // in Setup, not raised here: the header only names what needs doing.
-  if (!skills.some((copy) => copy.status === 'current')) return { tone: 'warning', label: 'Skill needs a look' }
+  // A copy that updates never reach means some agent follows a different Skill: say so up here.
+  // Without a bundled Skill to compare with, the panel only knows that it cannot vouch for it.
+  const stray = strayCopies(state).length
+  if (stray) return { tone: 'warning', opens: 'setup', label: cli.bundledSkillVersion === null ? 'Skill needs a look' : stray === 1 ? 'Skill copy out of sync' : `${stray} Skill copies out of sync` }
   return cli.status !== 'current' ? { tone: 'neutral', label: 'Installed' } : { tone: 'success', label: 'Up to date' }
 }
 
@@ -59,7 +60,11 @@ function masthead(app: App): VNode {
     h('img', { class: 'mast-mark on-light', src: 'mark-on-light.svg', alt: '', width: '30', height: '30' }),
     h('div', { class: 'mast-text' },
       h('h1', { class: 'mast-title' }, h('span', null, 'OrcaCompass'), version && state?.cli.status !== 'stale' ? h('span', { class: 'mast-version' }, version) : null),
-      h('div', { role: 'status' }, status ? badge(status.tone, status.label) : app.state.installError ? 'Unavailable' : 'Reading…')
+      h('div', { role: 'status' }, !status ? (app.state.installError ? 'Unavailable' : 'Reading…')
+        // The warning leads to the place that explains it and offers the way out.
+        : status.opens
+          ? h('button', { type: 'button', class: 'status-link', title: 'Open Setup to see what to do', onclick: () => app.openTab(status.opens!) }, badge(status.tone, status.label))
+          : badge(status.tone, status.label))
     ),
     update
       ? button('Update', { kind: 'primary', small: true, disabled: locked, onPress: () => app.reviewAll() })
@@ -86,11 +91,12 @@ function tabs(app: App): VNode {
     TAB_IDS.map((id) => {
       // Settings that are edited but not saved are flagged on their tab, wherever the person is.
       const unsaved = id === 'setup' && app.settingsDirty()
+      const attention = id === 'setup' && !unsaved && !!app.state.installState && strayCopies(app.state.installState).length > 0
       return h(
         'button',
-        { type: 'button', role: 'tab', class: 'tab', id: `tab-${id}`, 'data-tab': id, 'aria-selected': String(id === current), 'aria-label': unsaved ? `${TAB_LABEL[id]}, changes not applied yet` : undefined, tabindex: id === current ? '0' : '-1', onclick: () => app.openTab(id), onkeydown: move },
+        { type: 'button', role: 'tab', class: 'tab', id: `tab-${id}`, 'data-tab': id, 'aria-selected': String(id === current), 'aria-label': unsaved ? `${TAB_LABEL[id]}, changes not applied yet` : attention ? `${TAB_LABEL[id]}, needs attention` : undefined, tabindex: id === current ? '0' : '-1', onclick: () => app.openTab(id), onkeydown: move },
         TAB_LABEL[id],
-        unsaved ? h('span', { class: 'tab-dot', 'aria-hidden': 'true' }) : null
+        unsaved || attention ? h('span', { class: 'tab-dot', 'aria-hidden': 'true' }) : null
       )
     })
   )

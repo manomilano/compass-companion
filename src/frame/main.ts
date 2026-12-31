@@ -7,7 +7,28 @@ import { panel } from './views/shell.ts'
 const bridge: Bridge = {
   request: (name, input, timeoutMs) => orca.plugin.request(name as never, input as never, { timeoutMs }) as never,
   readContext: async () => (orca.host.has('workspace.readContext') ? ((await orca.host.call('workspace.readContext', {})) as WorkspaceContext) : null),
-  onWorkspaceChanged: (handler) => void orca.on('workspace.changed', (payload) => handler((payload as { context?: WorkspaceContext }).context ?? null))
+  onWorkspaceChanged: (handler) => void orca.on('workspace.changed', (payload) => handler((payload as { context?: WorkspaceContext }).context ?? null)),
+  copy: async (text) => {
+    try {
+      await navigator.clipboard.writeText(text)
+      return true
+    } catch {
+      // A panel page may be denied the clipboard API; the older command still works in most hosts.
+      const area = document.createElement('textarea')
+      area.value = text
+      area.setAttribute('readonly', '')
+      area.style.cssText = 'position:fixed;opacity:0;pointer-events:none'
+      document.body.append(area)
+      area.select()
+      try {
+        return document.execCommand('copy')
+      } catch {
+        return false
+      } finally {
+        area.remove()
+      }
+    }
+  }
 }
 
 const root = document.getElementById('app')!

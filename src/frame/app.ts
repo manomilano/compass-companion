@@ -21,6 +21,7 @@ import type {
   Scope,
   SettingsPreview,
   SettingsSnapshot,
+  SkillCopy,
   Tier,
   WorkerDetail,
   WorkerHistory
@@ -49,6 +50,8 @@ export interface Bridge {
   /** The focused workspace, or null when there is none. */
   readContext(): Promise<WorkspaceContext>
   onWorkspaceChanged(handler: (context: WorkspaceContext) => void): void
+  /** Puts text on the clipboard; false when the page is not allowed to. Absent where there is none. */
+  copy?(text: string): Promise<boolean>
 }
 
 export interface State {
@@ -72,6 +75,8 @@ export interface State {
   confirmCheck: boolean
   /** Why the last Check for updates did not complete; kept across the reload that follows it. */
   checkNote: string | null
+  /** What became of the last press on a Copy button. */
+  copyNote: string | null
   checkedAt: number | null
 
   capabilities: Capabilities | null
@@ -137,6 +142,15 @@ export function rowKeys(state: InstallState): string[] {
 }
 
 /**
+ * Skill copies the panel's own update never reaches: edited, unversioned, newer than the CLI or
+ * unreadable. An agent that reads such a folder follows a different Skill than the others, so
+ * these are raised, not tucked away.
+ */
+export function strayCopies(state: InstallState): SkillCopy[] {
+  return state.skills.filter((copy) => copy.status !== 'current' && copy.status !== 'stale')
+}
+
+/**
  * What Update covers: the CLI when a newer release is known, and the Skill copies that follow it.
  * A release carries its own Skill, so a copy that matches today's CLI is updated with it instead
  * of being left one release behind. Edited, unversioned or newer copies are only ever replaced
@@ -183,6 +197,7 @@ export class App {
       newAgents: [],
       confirmCheck: false,
       checkNote: null,
+      copyNote: null,
       checkedAt: null,
       capabilities: null,
       overview: null,
@@ -346,7 +361,7 @@ export class App {
 
   async loadInstall(inventory: boolean): Promise<void> {
     const ticket = ++this.installTicket
-    this.set({ installBusy: inventory ? 'Asking the Skill installer which agents use each copy…' : 'Reading what is installed…', installError: null })
+    this.set({ installBusy: inventory ? 'Asking the Skill installer which agents use each copy…' : 'Reading what is installed…', installError: null, copyNote: null })
     try {
       const state = await this.request('install.state', { inventory }, 120_000)
       // A newer read started: after a workspace switch, or a second Refresh.
@@ -365,6 +380,22 @@ export class App {
     } finally {
       if (ticket === this.installTicket) this.set({ installBusy: null })
     }
+  }
+
+  /** Copies a ready-made request; the text stays on the page to select when copying is refused. */
+  async copyText(text: string): Promise<void> {
+    let done = false
+    try {
+      done = (await this.bridge.copy?.(text)) === true
+    } catch {
+      done = false
+    }
+    this.set({ copyNote: done ? 'Copied. Paste it to your coding agent.' : 'Could not copy from here. Select the text above and copy it.' })
+  }
+
+  /** Opens the by-hand controls where the Skill can be reinstalled for one agent. */
+  openReinstall(): void {
+    this.set({ open: { ...this.state.open, 'install.details': true, 'install.add': true } })
   }
 
   requestCheck(): void {

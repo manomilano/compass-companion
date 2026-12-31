@@ -18,6 +18,8 @@ type Match = string | RegExp
 export interface Opened {
   app: App
   sent: Sent[]
+  /** Every text a Copy button put on the clipboard. */
+  copied: string[]
   /** Names of the requests sent so far, in order. */
   names(): string[]
   /** Inputs of every request with this name. */
@@ -67,8 +69,9 @@ export function deferred<T>(): { promise: Promise<T>; resolve(value: T): void; r
 
 const fits = (text: string, match: Match): boolean => (typeof match === 'string' ? text.trim() === match : match.test(text))
 
-export async function open(options: { requests?: Record<string, Answer>; tab?: string; workspaceId?: string | null } = {}): Promise<Opened> {
+export async function open(options: { requests?: Record<string, Answer>; tab?: string; workspaceId?: string | null; clipboard?: boolean } = {}): Promise<Opened> {
   const sent: Sent[] = []
+  const copied: string[] = []
   const answers: Record<string, Answer> = {
     'install.state': healthyInstall(options.workspaceId ?? WORKSPACE_A),
     'compass.capabilities': capabilities(),
@@ -96,6 +99,12 @@ export async function open(options: { requests?: Record<string, Answer>; tab?: s
     readContext: async () => (options.workspaceId === null ? null : workspaceContext(options.workspaceId ?? WORKSPACE_A)),
     onWorkspaceChanged: (handler) => {
       changed = handler
+    },
+    // A page that is refused the clipboard answers false.
+    copy: async (text) => {
+      if (options.clipboard === false) return false
+      copied.push(text)
+      return true
     }
   }
   const app = new App(bridge, NOW)
@@ -140,6 +149,7 @@ export async function open(options: { requests?: Record<string, Answer>; tab?: s
   return {
     app,
     sent,
+    copied,
     names: () => sent.map((item) => item.name),
     inputs: (name) => sent.filter((item) => item.name === name).map((item) => item.input),
     tree,
