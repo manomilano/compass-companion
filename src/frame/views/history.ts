@@ -4,31 +4,25 @@ import type { WorkerEntry } from '../../shared/types.ts'
 import type { App } from '../app.ts'
 import { workerStatus, type WorkerStatus } from '../format.ts'
 import { h, type VNode } from '../vnode.ts'
-import { callout, costBars, failureNote, keyValues, muted, relative, sectionLabel, skeleton, table, unread } from './parts.ts'
+import { callout, failureNote, keyValues, muted, relative, sectionLabel, skeleton, table, unread } from './parts.ts'
 
 /** When a worker was routed if OrcaCompass still says, else when Orca created its task. */
 function happenedAt(entry: WorkerEntry): number | null {
   return entry.route?.startedAt ?? entry.route?.createdAt ?? entry.taskCreatedAt
 }
 
-/** A title cut short ends in an ellipsis; without it the title can be found again in the text. */
-function stem(text: string): string {
-  return text.replace(/(…|\.{3})\s*$/, '').trimEnd()
+/** The last part of a folder path, which is usually the project's own name. */
+function folderName(path: string | null): string | null {
+  return path?.split(/[\\/]/).filter(Boolean).at(-1) ?? null
 }
 
 /**
- * The part of the task text its title did not already say. Orca titles a task with the start of
- * its text, so repeating the whole text would show the same sentence twice.
+ * The project gets a row of its own only when the path does not already end in its name: a
+ * worktree in a folder named after its branch, or a worker whose folder Orca did not give.
  */
-export function beyondTitle(title: string | null, full: string | null): string | null {
-  // A task file goes on to headed sections of instructions; its opening paragraph is the request.
-  const detail = full === null ? null : (full.split(/(?:^|\s)#{1,6}\s/)[0] ?? '').trim()
-  if (!detail || detail === title) return null
-  if (!title) return detail
-  const start = stem(title)
-  if (!start || !detail.startsWith(start)) return detail
-  const tail = detail.slice(start.length).trimEnd()
-  return stem(tail.trim()) ? `…${tail}` : null
+export function namesProject(entry: Pick<WorkerEntry, 'from' | 'location'>): boolean {
+  if (entry.location === null) return true
+  return entry.from !== null && entry.from.toLowerCase() !== folderName(entry.location)?.toLowerCase()
 }
 
 /** The shape that goes with a status. The word beside it says the same, so it is hidden from readers. */
@@ -57,35 +51,39 @@ function workerCard(app: App, entry: WorkerEntry): VNode {
   const effort = route?.effort ?? (asked?.ok ? asked.value.effort : null)
   const waiting = !route?.model && entry.dispatchId !== null && asked === undefined
   const at = happenedAt(entry)
-  const more = beyondTitle(entry.request, entry.requestDetail)
-  // A worker launched on its own is its own run; naming it again would only repeat the title.
-  const partOf = entry.run && entry.request && stem(entry.run) !== stem(entry.request) ? entry.run : entry.request ? null : entry.run
+  const answer = asked?.ok ? asked.value : null
+  // Until Orca answers, the start of the task from the list stands in for the whole text.
+  const text = answer?.task ?? entry.requestDetail
   return h(
     'section',
     { class: 'card worker-detail' },
     h('div', { class: 'between' }, h('h3', { class: 'card-title' }, entry.request ?? 'Unknown task'), h('span', { class: `badge badge-${status.tone} status` }, mark(status), status.label)),
     h('p', { class: 'muted status-meaning' }, status.meaning),
-    more ? [h('p', { class: 'kv-caption' }, more.startsWith('…') ? 'The task goes on' : 'What the worker was asked'), h('p', { class: 'quote' }, more)] : null,
+    // The whole text, as it was written, in a box that scrolls; a title alone would only be repeated.
+    text && text !== entry.request
+      ? [
+          h('p', { class: 'kv-caption' }, 'What the worker was asked'),
+          h('pre', { class: 'task-text', tabindex: '0', role: 'region', 'aria-label': 'What the worker was asked' }, text),
+          answer?.taskCut ? muted('The text is longer than this. The panel stops reading there.') : null
+        ]
+      : null,
     // Rows Orca gave no answer for are left out, so every row shown says something.
     keyValues(
       [
         ...(route?.agent ? [{ label: 'Agent', value: route.agent, hint: 'The coding agent that ran this task' }] : []),
         { label: 'Model', value: waiting ? 'Asking Orca…' : model ?? 'Unknown', hint: 'The model the agent ran this task with' },
         ...(effort ? [{ label: 'Effort', value: effort, hint: 'How much the model was told to think before acting' }] : []),
-        ...(route?.costTier ? [{ label: 'Cost', value: costBars(route.costTier), hint: 'OrcaCompass’s price tier for that model' }] : []),
-        { label: 'Project', value: entry.from ?? 'Unknown', hint: 'The Orca project the task belonged to' },
-        ...(entry.location ? [{ label: 'Folder', value: entry.location, mono: true, hint: 'Where on this computer the worker did its work' }] : []),
+        ...(namesProject(entry) ? [{ label: 'Project', value: entry.from ?? 'Unknown', hint: 'The Orca project the task belonged to' }] : []),
+        ...(entry.location ? [{ label: 'Project path', value: entry.location, mono: true, hint: 'The project folder on this computer the worker did its work in' }] : []),
         ...(entry.workspace && entry.workspace !== entry.from ? [{ label: 'Workspace', value: entry.workspace, hint: 'The Orca workspace, usually a branch of the project, the worker ran in' }] : []),
         ...(entry.startedBy ? [{ label: 'Asked by', value: entry.startedBy, hint: 'The agent that handed this task to the worker' }] : []),
         ...(entry.host ? [{ label: 'Computer', value: entry.host, hint: 'The other computer this worker ran on' }] : []),
-        ...(partOf ? [{ label: 'Part of', value: partOf, hint: 'The larger job this task was one step of' }] : []),
-        ...(at !== null ? [{ label: 'Started', value: relative(at, app.state.now), hint: route ? 'When OrcaCompass routed the worker' : 'When Orca created the task' }] : []),
-        { label: 'Routed by', value: route ? 'OrcaCompass' : 'No record', hint: 'Whether OrcaCompass chose the agent and model for this worker' }
+        ...(answer?.orchestrator ? [{ label: 'Orchestrator', value: answer.orchestrator, mono: true, hint: 'Orca’s id for the session that started this worker: the chat or terminal that orchestrated it' }] : []),
+        ...(at !== null ? [{ label: 'Started', value: relative(at, app.state.now), hint: route ? 'When OrcaCompass routed the worker' : 'When Orca created the task' }] : [])
       ],
       'Worker facts'
     ),
-    route ? null : muted('No record means OrcaCompass has none now: it keeps a routing record for about an hour after a worker ends, and only for workers it routed. The model and effort shown are the ones Orca launched.'),
-    entry.request === null ? muted(entry.dispatchId ? 'Orca did not return this worker’s task, so its request is unknown.' : 'This route has no worker in Orca yet, so there is no request to show.') : null,
+    entry.request === null && !text ? muted(entry.dispatchId ? 'Orca did not return this worker’s task, so its request is unknown.' : 'This route has no worker in Orca yet, so there is no request to show.') : null,
     asked && !asked.ok ? failureNote(asked.error) : null
   )
 }

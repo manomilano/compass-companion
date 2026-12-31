@@ -36,7 +36,7 @@ import {
 import { STATUS_INTERVAL } from './frame/app.ts'
 import { patch } from './frame/dom.ts'
 import { workerStatus } from './frame/format.ts'
-import { beyondTitle, statusCounts } from './frame/views/history.ts'
+import { namesProject, statusCounts } from './frame/views/history.ts'
 import { fixRequest, installVerdict } from './frame/views/install.ts'
 import { podium } from './frame/views/simulate.ts'
 import { textOf, walk, type VNode } from './frame/vnode.ts'
@@ -355,8 +355,9 @@ test('History: each worker says which project it came from and what it was asked
   assert.ok(panel.names().indexOf('compass.overview') < panel.names().indexOf('history.read'))
   assert.ok(!panel.sees('export-button'))
 
-  // A row with a route on record shows it without asking Orca again.
+  // Opening a row asks Orca once, by the worker's id only, for its whole task and who started it.
   await panel.selectRows(WORKERS, ['dsp_sample0001'])
+  assert.deepEqual(panel.inputs('history.detail'), [{ dispatchId: 'dsp_sample0001' }])
   // Every row of the card is named for what it holds, and each name carries a sentence that explains it.
   const facts = (): Record<string, string> => {
     const list = walk(panel.tree()).find((node) => node.tag === 'dl' && node.props['aria-label'] === 'Worker facts')!
@@ -365,63 +366,92 @@ test('History: each worker says which project it came from and what it was asked
     assert.ok(terms.every((term) => typeof term.props.title === 'string' && term.props.title.length > 10))
     return Object.fromEntries(terms.map((term, index) => [textOf(term), textOf(parts.filter((part) => part.tag === 'dd')[index]!)]))
   }
+  // The route on record names the model; the folder already ends in the project's name, so it is said once.
   assert.deepEqual(facts(), {
-    Agent: 'example-agent', Model: 'sample-model-1', Effort: 'low', Cost: '', Project: 'sample-project', Folder: '~/sample-code/sample-project',
-    Workspace: 'export-button', 'Asked by': 'sample-planner', 'Part of': 'Ship the sample export feature', Started: facts().Started!, 'Routed by': 'OrcaCompass'
+    Agent: 'example-agent', Model: 'sample-model-1', Effort: 'low', 'Project path': '~/sample-code/sample-project',
+    Workspace: 'export-button', 'Asked by': 'sample-planner', Orchestrator: 'sample-session-0001', Started: facts().Started!
   })
-  assert.ok(walk(panel.tree()).some((node) => node.props.role === 'img' && node.props['aria-label'] === 'Economy cost, 1 of 4'))
-  assert.ok(panel.sees('What the worker was asked'))
+  // Nothing about cost, the Run or who routed it: those rows said nothing a person could use.
+  assert.ok(!walk(panel.tree()).some((node) => node.props.role === 'img' && /cost/.test(String(node.props['aria-label']))))
+  assert.ok(!panel.sees(/No record/))
   // The card repeats the result and says in a sentence what it means.
   assert.ok(panel.sees('Orca started this worker and it has not reported a result yet.'))
-  assert.ok(panel.sees('Synthetic task text: add an export button to the sample toolbar and cover it with a test.'))
-  assert.ok(!panel.sees(/No record means/))
-  assert.deepEqual(panel.inputs('history.detail'), [])
+  // The whole task is there as it was written, in a box that scrolls and can be reached by keyboard.
+  const taskBox = () => walk(panel.tree()).find((node) => node.tag === 'pre' && /\btask-text\b/.test(String(node.props.class)))
+  assert.ok(panel.sees('What the worker was asked'))
+  assert.deepEqual(taskBox()!.children, [workerDetail().task])
+  assert.ok(workerDetail().task!.includes('\n## Report\n'))
+  assert.equal(taskBox()!.props.tabindex, '0')
+  assert.equal(taskBox()!.props['aria-label'], 'What the worker was asked')
 
-  // A row without one asks Orca what it ran with, once, by its id only.
+  // A row without a route shows what Orca launched; what Orca did not say is left out, not listed as Unknown.
   await panel.selectRows(WORKERS, ['dsp_sample0002'])
-  assert.deepEqual(panel.inputs('history.detail'), [{ dispatchId: 'dsp_sample0002' }])
-  // What Orca did not say is left out instead of listed as Unknown, and the missing route is explained.
-  assert.deepEqual(Object.keys(facts()), ['Model', 'Effort', 'Project', 'Folder', 'Workspace', 'Part of', 'Started', 'Routed by'])
+  assert.deepEqual(panel.inputs('history.detail'), [{ dispatchId: 'dsp_sample0001' }, { dispatchId: 'dsp_sample0002' }])
+  assert.deepEqual(Object.keys(facts()), ['Model', 'Effort', 'Project path', 'Workspace', 'Orchestrator', 'Started'])
   assert.equal(facts().Model, 'sample-model-2')
   assert.equal(facts().Effort, 'mid')
-  assert.equal(facts()['Part of'], 'Harden the sample library')
-  assert.equal(facts()['Routed by'], 'No record')
-  assert.ok(panel.sees(/No record means OrcaCompass has none now/))
   await panel.selectRows(WORKERS, ['dsp_sample0001'])
   await panel.selectRows(WORKERS, ['dsp_sample0002'])
-  assert.equal(panel.inputs('history.detail').length, 1)
-
-  await panel.selectRows(WORKERS, ['dsp_sample0003'])
-  assert.ok(panel.sees(/Orca did not return this worker’s task/))
+  assert.equal(panel.inputs('history.detail').length, 2)
   assert.equal(panel.names().filter((name) => MUTATING.includes(name)).length, 0)
 })
 
-test('History: the card does not repeat the title in the task text or in the run', () => {
-  // Orca titles a task with the start of its text: only what the title left out is shown again.
-  assert.equal(beyondTitle('Rework the sample panel: simpler Install…', 'Rework the sample panel: simpler Install and Settings, a modern look.'), '… and Settings, a modern look.')
-  assert.equal(beyondTitle('Add a sample export button', 'Synthetic task text: add an export button.'), 'Synthetic task text: add an export button.')
-  assert.equal(beyondTitle('Add a sample export button', 'Add a sample export button'), null)
-  assert.equal(beyondTitle('Add a sample export button…', 'Add a sample export button...'), null)
-  assert.equal(beyondTitle(null, 'Synthetic task text.'), 'Synthetic task text.')
-  // Only the opening paragraph is the request; the headed instructions after it are left out.
-  assert.equal(beyondTitle('Rework the sample panel…', 'Rework the sample panel after a review. ## Where you are Repository: sample'), '… after a review.')
-  assert.equal(beyondTitle('Sample title', '## Where you are Repository: sample'), null)
-  assert.equal(beyondTitle('Add a sample export button', null), null)
+test('History: the task text stands in from the list until Orca answers, and a missing or cut text is said', async () => {
+  const late = deferred<ReturnType<typeof workerDetail>>()
+  const cut = workerDetail({ task: 'Synthetic task text that goes on.', taskCut: true, orchestrator: null })
+  const panel = await open({
+    tab: 'history',
+    requests: {
+      'compass.overview': ok(overview()),
+      'history.read': history(),
+      'history.detail': async (input: unknown) => {
+        const id = (input as { dispatchId: string }).dispatchId
+        return ok(id === 'dsp_sample0001' ? await late.promise : id === 'dsp_sample0002' ? cut : workerDetail({ task: null, orchestrator: null }))
+      }
+    }
+  })
+  const taskBox = () => walk(panel.tree()).find((node) => node.tag === 'pre' && /\btask-text\b/.test(String(node.props.class)))
+  const terms = () => walk(panel.tree()).filter((node) => node.tag === 'dt').map((node) => textOf(node))
+  panel.app.focusWorker('dsp_sample0001')
+  assert.deepEqual(taskBox()!.children, ['Synthetic task text: add an export button to the sample toolbar and cover it with a test.'])
+  assert.ok(!terms().includes('Orchestrator'))
+  late.resolve(workerDetail())
+  await panel.settle()
+  assert.deepEqual(taskBox()!.children, [workerDetail().task])
+  assert.ok(terms().includes('Orchestrator'))
+
+  // A text longer than the panel reads says so; a starter Orca did not name gets no row.
+  await panel.selectRows(WORKERS, ['dsp_sample0002'])
+  assert.deepEqual(taskBox()!.children, ['Synthetic task text that goes on.'])
+  assert.ok(panel.sees('The text is longer than this. The panel stops reading there.'))
+  assert.ok(!terms().includes('Orchestrator'))
+
+  // No task from the list and none from the detail: there is no box, and the card says why.
+  await panel.selectRows(WORKERS, ['dsp_sample0003'])
+  assert.equal(taskBox(), undefined)
+  assert.ok(panel.sees(/Orca did not return this worker’s task/))
+  assert.deepEqual(terms(), ['Model', 'Effort', 'Project'])
 })
 
-test('History: a worker that is its own run does not list the run again', async () => {
+test('History: the project is named only when its folder does not already say it', async () => {
+  assert.equal(namesProject({ from: 'sample-project', location: '~/sample-code/sample-project' }), false)
+  assert.equal(namesProject({ from: 'Sample-Project', location: 'C:\\synthetic\\sample-project\\' }), false)
+  assert.equal(namesProject({ from: 'sample-project', location: '~/sample-worktrees/export-button' }), true)
+  assert.equal(namesProject({ from: null, location: '~/sample-code/sample-project' }), false)
+  assert.equal(namesProject({ from: null, location: null }), true)
+
   const data = history()
-  data.entries[1] = { ...data.entries[1]!, run: `${data.entries[1]!.request}…`, workspace: null }
+  data.entries[1] = { ...data.entries[1]!, location: '~/sample-worktrees/parser-review', workspace: null }
   const panel = await open({ tab: 'history', requests: { 'compass.overview': ok(overview()), 'history.read': data, 'history.detail': ok(workerDetail()) } })
   await panel.selectRows(WORKERS, ['dsp_sample0002'])
   const terms = walk(panel.tree()).filter((node) => node.tag === 'dt').map((node) => textOf(node))
-  assert.deepEqual(terms, ['Model', 'Effort', 'Project', 'Folder', 'Started', 'Routed by'])
+  assert.deepEqual(terms, ['Model', 'Effort', 'Project', 'Project path', 'Orchestrator', 'Started'])
   const card = walk(panel.tree()).find((node) => typeof node.props.class === 'string' && node.props.class.includes('worker-detail'))!
   assert.ok(!/Unknown/.test(textOf(card)))
 })
 
 test('History: without Orca’s list the routes are shown alone, with the reason', async () => {
-  const lone = workerEntry({ key: 'route:reservation-1', request: null, requestDetail: null, from: null, location: null, run: null, outcome: null, taskCreatedAt: null })
+  const lone = workerEntry({ key: 'route:reservation-1', request: null, requestDetail: null, from: null, location: null, outcome: null, taskCreatedAt: null })
   const panel = await open({
     tab: 'history',
     requests: { 'compass.overview': ok(overview()), 'history.read': history({ entries: [lone], more: false, note: 'Orca did not list its workers, so where each one came from is not shown. Synthetic reason.' }) }

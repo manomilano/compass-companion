@@ -247,8 +247,6 @@ export interface WorkerEntry {
   location: string | null
   /** Set when the worker ran on another host. */
   host: string | null
-  /** The objective of the Run the worker belongs to. */
-  run: string | null
   /** Orca's word for how the worker ended, or that it is still running. */
   outcome: string | null
   /** When the worker's task was created. */
@@ -266,11 +264,17 @@ export interface WorkerHistory {
   fetchedAt: number
 }
 
-/** What Orca says one worker was launched with. */
+/** What Orca says about one worker when its row is opened: what it ran with, its whole task and who started it. */
 export interface WorkerDetail {
   dispatchId: string
   model: string | null
   effort: string | null
+  /** The task's own text as it was written, line breaks kept. */
+  task: string | null
+  /** The text was longer than the panel reads, and stops early. */
+  taskCut: boolean
+  /** Orca's id for the session that started the worker: a chat's session id, else a terminal handle. */
+  orchestrator: string | null
 }
 
 export interface RouteOption {

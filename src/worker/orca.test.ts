@@ -4,12 +4,11 @@ import { join } from 'node:path'
 import { assert, test } from 'orca/testing'
 import { createFakeSystem, exit, json, type FakeReply, type FakeSystem } from '../fixtures/fake-system.ts'
 import type { ReservationView } from '../shared/types.ts'
-import { HISTORY_ROWS, MAX_RUNS, ORCA_COMMANDS, OrcaWorkers } from './orca.ts'
+import { HISTORY_ROWS, MAX_RUNS, ORCA_COMMANDS, OrcaWorkers, TASK_CHARS } from './orca.ts'
 import { createRedactor } from './redact.ts'
 import type { Directory } from './workspace.ts'
 
 const WORKERS = `orca ${ORCA_COMMANDS.workers.join(' ')}`
-const RUNS = `orca ${ORCA_COMMANDS.runs.join(' ')}`
 const tasksOf = (runId: string) => `orca ${ORCA_COMMANDS.tasks(runId).join(' ')}`
 const AT = Date.parse('2026-01-01T10:00:00Z')
 
@@ -71,21 +70,20 @@ function route(patch: Partial<ReservationView> = {}): ReservationView {
 
 function script(fake: FakeSystem, rows: unknown[], extra: Record<string, unknown> = {}, tasks: FakeReply = envelope({ runId: 'run_sample0001', tasks: [task(1), task(2)] })): void {
   fake.on('orca', ORCA_COMMANDS.workers, envelope({ workers: rows, page: { hasMore: false }, scope: { source: 'all' }, ...extra }))
-  fake.on('orca', ORCA_COMMANDS.runs, envelope({ runs: [{ id: 'run_sample0001', objective: 'Ship the sample export feature' }] }))
   fake.on('orca', ORCA_COMMANDS.tasks('run_sample0001'), tasks)
 }
 
 test('every command is a fixed listing: nothing that starts, stops or changes a worker', () => {
-  const lines = [ORCA_COMMANDS.workers, ORCA_COMMANDS.runs, ORCA_COMMANDS.tasks('run_sample0001'), ORCA_COMMANDS.worker('dsp_sample0001')]
+  const lines: (readonly string[])[] = [ORCA_COMMANDS.workers, ORCA_COMMANDS.tasks('run_sample0001'), ORCA_COMMANDS.worker('dsp_sample0001'), ORCA_COMMANDS.dispatch('task_sample0001')]
   for (const args of lines) {
     assert.equal(args[0], 'orchestration')
-    assert.ok(['worker-list', 'run-list', 'task-list', 'worker-show'].includes(args[1]!))
+    assert.ok(['worker-list', 'task-list', 'worker-show', 'dispatch-show'].includes(args[1]!))
     assert.ok(args.includes('--json'))
     assert.ok(!args.some((arg) => /include-remote|pairing|environment|--on\b/.test(arg)), 'never another machine')
   }
 })
 
-test('each worker gets its workspace, its request and its Run from Orca, and its route from OrcaCompass', async () => {
+test('each worker gets its workspace and its request from Orca, and its route from OrcaCompass', async () => {
   const { fake, workers, project, known } = setup()
   known.workspaces.push({ id: `sample-project-id::${project}`, name: 'worker-branch', project: 'Sample project', path: project, hostId: 'local' })
   script(fake, [workerRow(1, { state: 'running', workspace: `sample-project-id::${project}` }), workerRow(2)])
@@ -102,7 +100,6 @@ test('each worker gets its workspace, its request and its Run from Orca, and its
   )
   const first = history.entries[0]!
   assert.equal(first.workspace, 'worker-branch')
-  assert.equal(first.run, 'Ship the sample export feature')
   assert.equal(first.location, project)
   assert.equal(first.host, null)
   // The task's text is flattened to one line; its result is never read into the answer.
@@ -111,7 +108,7 @@ test('each worker gets its workspace, its request and its Run from Orca, and its
   // Orca's two time forms both mean UTC.
   assert.equal(first.taskCreatedAt, AT)
   assert.equal(first.taskEndedAt, AT + 300_000)
-  assert.deepEqual([...new Set(fake.lines('orca'))].sort(), [RUNS, tasksOf('run_sample0001'), WORKERS].sort())
+  assert.deepEqual([...new Set(fake.lines('orca'))].sort(), [tasksOf('run_sample0001'), WORKERS].sort())
   assert.deepEqual(fake.unscripted, [])
 })
 
@@ -131,14 +128,7 @@ test('what Orca does not return stays unknown', async () => {
   script(fake, [workerRow(1), workerRow(7), workerRow(3, { runId: 'run_sample0002' })])
   fake.on('orca', ORCA_COMMANDS.tasks('run_sample0002'), exit(1))
   const history = await workers.history([])
-  assert.deepEqual(
-    history.entries.map((entry) => [entry.request, entry.run]),
-    [
-      ['Synthetic task 1', 'Ship the sample export feature'],
-      [null, 'Ship the sample export feature'],
-      [null, null]
-    ]
-  )
+  assert.deepEqual(history.entries.map((entry) => entry.request), ['Synthetic task 1', null, null])
   assert.match(history.note!, /did not return the tasks of one Run/)
 })
 
@@ -155,7 +145,7 @@ test('routes Orca did not list come first, newest first, with nothing invented',
     ['route:reservation-pending', 'route:reservation-old', 'dsp_sample0001']
   )
   const pending = history.entries[0]!
-  assert.deepEqual([pending.request, pending.from, pending.location, pending.run, pending.outcome], [null, null, null, null, null])
+  assert.deepEqual([pending.request, pending.from, pending.location, pending.outcome], [null, null, null, null])
   assert.equal(pending.route?.state, 'pending')
 })
 
@@ -212,7 +202,6 @@ test('Orca’s remote selectors are not passed on, so the list is this computer�
     seen = options.env
     return envelope({ workers: [] })
   })
-  fake.on('orca', ORCA_COMMANDS.runs, envelope({ runs: [] }))
   await workers.history([])
   assert.ok(seen)
   assert.equal(seen.ORCA_ENVIRONMENT, undefined)
@@ -227,11 +216,14 @@ test('a worker’s model is asked by id only, and a strange id is refused before
   fake.on('orca', ORCA_COMMANDS.worker('dsp_sample0004'), envelope({ dispatchId: 'dsp_sample0004' }))
 
   const ran = await workers.detail('dsp_sample0002')
-  assert.deepEqual(ran, { ok: true, value: { dispatchId: 'dsp_sample0002', model: 'sample-model-3', effort: 'mid' } })
+  const none = { task: null, taskCut: false, orchestrator: null }
+  assert.deepEqual(ran, { ok: true, value: { dispatchId: 'dsp_sample0002', model: 'sample-model-3', effort: 'mid', ...none } })
   const asked = await workers.detail('dsp_sample0003')
-  assert.deepEqual(asked, { ok: true, value: { dispatchId: 'dsp_sample0003', model: 'sample-model-2', effort: null } })
+  assert.deepEqual(asked, { ok: true, value: { dispatchId: 'dsp_sample0003', model: 'sample-model-2', effort: null, ...none } })
   const silent = await workers.detail('dsp_sample0004')
-  assert.deepEqual(silent, { ok: true, value: { dispatchId: 'dsp_sample0004', model: null, effort: null } })
+  assert.deepEqual(silent, { ok: true, value: { dispatchId: 'dsp_sample0004', model: null, effort: null, ...none } })
+  // A worker Orca names no task for is asked nothing more.
+  assert.ok(fake.lines('orca').every((line) => line.includes('worker-show')))
 
   fake.clearCalls()
   for (const id of ['', 'a', 'dsp_1 --stop', '../dsp_sample0002', 'dsp_sample0002"', 7 as unknown as string]) {
@@ -256,4 +248,55 @@ test('registered projects survive a removed worktree and a unique parent identif
   assert.equal(entries[1]!.workspace, null)
   assert.equal(entries[1]!.startedBy, 'sample-planner')
   assert.equal(entries[0]!.startedBy, null)
+})
+
+test('an opened worker gets its whole task as written and the session that started it', async () => {
+  const { fake, workers } = setup()
+  const shown = (n: number, patch: Record<string, unknown> = {}) => envelope({ dispatchId: `dsp_sample000${n}`, taskId: `task_sample000${n}`, runId: 'run_sample0001', settings: { configured: { model: 'sample-model-2' } }, ...patch })
+  const long = `${'Synthetic line of task text.\n'.repeat(TASK_CHARS / 20)}`
+  fake.on('orca', ORCA_COMMANDS.tasks('run_sample0001'), envelope({ tasks: [task(1, { spec: 'Synthetic task text 1:  \r\n\r\n   do the sample thing,\r\n   then report.\n\n' }), task(2, { spec: long }), task(3)] }))
+  fake.on('orca', ORCA_COMMANDS.worker('dsp_sample0001'), shown(1))
+  fake.on('orca', ORCA_COMMANDS.worker('dsp_sample0002'), shown(2))
+  fake.on('orca', ORCA_COMMANDS.worker('dsp_sample0003'), shown(3))
+  fake.on('orca', ORCA_COMMANDS.worker('dsp_sample0004'), shown(4, { taskId: 'task 4; rm', runId: 'run_sample0001' }))
+  fake.on('orca', ORCA_COMMANDS.dispatch('task_sample0001'), envelope({ dispatch: { id: 'dsp_sample0001', task_id: 'task_sample0001', creator_handle: 'term_sample0001', creator_orca_session_id: 'sample-session-0001' } }))
+  fake.on('orca', ORCA_COMMANDS.dispatch('task_sample0002'), envelope({ dispatch: { id: 'dsp_sample0002', creator_handle: 'term_sample0002', creator_orca_session_id: null } }))
+  // The task was handed out again: the Dispatch Orca shows is not this worker's.
+  fake.on('orca', ORCA_COMMANDS.dispatch('task_sample0003'), envelope({ dispatch: { id: 'dsp_sample0900', creator_orca_session_id: 'sample-session-0900' } }))
+
+  const first = await workers.detail('dsp_sample0001')
+  assert.ok(first.ok)
+  // Line breaks and indentation stay; line endings and trailing spaces are tidied.
+  assert.equal(first.value.task, 'Synthetic task text 1:\n\n   do the sample thing,\n   then report.')
+  assert.equal(first.value.taskCut, false)
+  assert.equal(first.value.orchestrator, 'sample-session-0001')
+  assert.equal(first.value.model, 'sample-model-2')
+  assert.ok(!JSON.stringify(first).includes('Synthetic result'))
+
+  const second = await workers.detail('dsp_sample0002')
+  assert.ok(second.ok)
+  assert.ok(second.value.task!.length <= TASK_CHARS)
+  assert.equal(second.value.taskCut, true)
+  // Without a chat session, the terminal that coordinated is named.
+  assert.equal(second.value.orchestrator, 'term_sample0002')
+
+  const third = await workers.detail('dsp_sample0003')
+  assert.ok(third.ok)
+  assert.equal(third.value.orchestrator, null, 'another Dispatch’s starter is never borrowed')
+  assert.equal(third.value.task, 'Synthetic task text 3:\n\n   do the sample thing, then report.')
+
+  // An id that could not be passed safely is never put on a command line.
+  fake.clearCalls()
+  const fourth = await workers.detail('dsp_sample0004')
+  assert.deepEqual(fourth, { ok: true, value: { dispatchId: 'dsp_sample0004', model: 'sample-model-2', effort: null, task: null, taskCut: false, orchestrator: null } })
+  assert.deepEqual(fake.lines('orca'), [`orca ${ORCA_COMMANDS.worker('dsp_sample0004').join(' ')}`])
+  assert.deepEqual(fake.unscripted, [])
+})
+
+test('an opened worker still answers when Orca gives neither its task nor its starter', async () => {
+  const { fake, workers } = setup()
+  fake.on('orca', ORCA_COMMANDS.worker('dsp_sample0001'), envelope({ dispatchId: 'dsp_sample0001', taskId: 'task_sample0001', runId: 'run_sample0001', settings: { runtime: { model: 'sample-model-3', effort: 'mid' } } }))
+  fake.on('orca', ORCA_COMMANDS.tasks('run_sample0001'), exit(1))
+  fake.on('orca', ORCA_COMMANDS.dispatch('task_sample0001'), { code: 0, stdout: 'not json' })
+  assert.deepEqual(await workers.detail('dsp_sample0001'), { ok: true, value: { dispatchId: 'dsp_sample0001', model: 'sample-model-3', effort: 'mid', task: null, taskCut: false, orchestrator: null } })
 })

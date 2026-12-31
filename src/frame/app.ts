@@ -651,11 +651,11 @@ export class App {
     this.set({ workerFilter: next, ...(open && next !== null && workerStatus(open).label !== next ? { workerFocus: null } : {}) })
   }
 
-  /** Opens a row of the history. Orca is asked for the model only when no route on record names it. */
+  /** Opens a row of the history. Orca is asked once per worker for its whole task and who started it. */
   focusWorker(key: string | null): void {
     this.set({ workerFocus: key })
     const entry = key === null ? undefined : this.state.history?.entries.find((item) => item.key === key)
-    if (!entry || !entry.dispatchId || entry.route?.model || this.state.workerDetails[entry.key]) return
+    if (!entry || !entry.dispatchId || this.state.workerDetails[entry.key]) return
     const store = (answer: Result<WorkerDetail>) => this.set({ workerDetails: { ...this.state.workerDetails, [entry.key]: answer } })
     void this.request('history.detail', { dispatchId: entry.dispatchId }, 30_000).then(store, (error: unknown) => store({ ok: false, error: failure(error) }))
   }

@@ -1,5 +1,5 @@
-// Orca's own record of the workers it launched: the workspace each ran in and the task it was
-// given. Read-only: four fixed listing commands on this computer's Orca. Nothing here can start,
+// Orca's own record of the workers it launched: the workspace each ran in, the task it was
+// given and who started it. Read-only: four fixed listing commands on this computer's Orca. Nothing here can start,
 // stop or change a worker, and nothing read here is stored: it is asked again each time.
 import { statSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
@@ -16,6 +16,8 @@ export const HISTORY_ROWS = 40
 export const MAX_RUNS = 8
 const TITLE_CHARS = 160
 const DETAIL_CHARS = 280
+/** The whole text of one task, read only for a row the person opened. */
+export const TASK_CHARS = 20_000
 /** The only form of id ever passed on a command line. */
 const ID = /^[A-Za-z0-9_-]{4,64}$/
 /** Variables that point Orca's command line at another machine: this reader stays on this one. */
@@ -23,9 +25,9 @@ const REMOTE_SELECTORS = new Set(['ORCA_ENVIRONMENT', 'ORCA_PAIRING_CODE'])
 
 export const ORCA_COMMANDS = {
   workers: ['orchestration', 'worker-list', '--limit', String(HISTORY_ROWS), '--full', '--json'],
-  runs: ['orchestration', 'run-list', '--limit', '100', '--json'],
   tasks: (runId: string) => ['orchestration', 'task-list', '--run', runId, '--full', '--json'],
-  worker: (dispatchId: string) => ['orchestration', 'worker-show', '--dispatch', dispatchId, '--json']
+  worker: (dispatchId: string) => ['orchestration', 'worker-show', '--dispatch', dispatchId, '--json'],
+  dispatch: (taskId: string) => ['orchestration', 'dispatch-show', '--task', taskId, '--full', '--json']
 } as const
 
 interface OrcaWorker {
@@ -64,6 +66,16 @@ function line(value: string | null, max: number): string | null {
   const flat = value?.replace(/\s+/g, ' ').trim()
   if (!flat) return null
   return flat.length > max ? `${flat.slice(0, max - 1).trimEnd()}…` : flat
+}
+
+/** Text of several lines as it was written, bounded; null when there is nothing to show. */
+function block(value: string | null, max: number): { text: string | null; cut: boolean } {
+  const text = value
+    ?.replace(/\r\n?/g, '\n')
+    .replace(/[ \t]+$/gm, '')
+    .trim()
+  if (!text) return { text: null, cut: false }
+  return text.length > max ? { text: text.slice(0, max).trimEnd(), cut: true } : { text, cut: false }
 }
 
 /** Orca writes times as ISO text, or as `YYYY-MM-DD HH:MM:SS` in UTC. */
@@ -136,7 +148,6 @@ function routedOnly(route: ReservationView): WorkerEntry {
     startedBy: null,
     location: null,
     host: null,
-    run: null,
     outcome: null,
     taskCreatedAt: null,
     taskEndedAt: null,
@@ -204,15 +215,8 @@ export class OrcaWorkers {
       .filter((item): item is OrcaWorker => item !== null)
       .slice(0, HISTORY_ROWS)
     const runIds = [...new Set(rows.map((row) => row.runId).filter((id): id is string => id !== null))].slice(0, MAX_RUNS)
-    const [runs, known, ...taskLists] = await Promise.all([this.read(ORCA_COMMANDS.runs, signal), this.workspaces(), ...runIds.map((id) => this.read(ORCA_COMMANDS.tasks(id), signal))])
+    const [known, ...taskLists] = await Promise.all([this.workspaces(), ...runIds.map((id) => this.read(ORCA_COMMANDS.tasks(id), signal))])
 
-    const objectives = new Map<string, string | null>()
-    if (runs.ok) {
-      for (const item of list(runs.value.runs)) {
-        const id = str(rec(item)?.id)
-        if (id) objectives.set(id, line(str(rec(item)?.objective), TITLE_CHARS))
-      }
-    }
     const tasks = new Map<string, TaskFacts>()
     let unread = 0
     for (const answer of taskLists) {
@@ -241,7 +245,6 @@ export class OrcaWorkers {
         ...place(row.workspaceId, known),
         host: row.host,
         startedBy: row.coordinator ?? (parents.length === 1 ? parents[0]!.provider : null),
-        run: row.runId ? (objectives.get(row.runId) ?? null) : null,
         outcome: row.outcome,
         taskCreatedAt: task?.createdAt ?? null,
         taskEndedAt: task?.endedAt ?? null,
@@ -259,7 +262,11 @@ export class OrcaWorkers {
     return { entries: [...unlisted, ...entries], note: notes.length ? notes.join(' ') : null, more, fetchedAt }
   }
 
-  /** The model and effort Orca says one worker ran with. Asked only for a row the person opened. */
+  /**
+   * What Orca says about one worker: the model and effort it ran with, the whole text of its task
+   * and the session that started it. Asked only for a row the person opened. The task and the
+   * starter are extras: when Orca does not give them they stay unknown and the rest still answers.
+   */
   async detail(dispatchId: string, signal?: AbortSignal): Promise<Result<WorkerDetail>> {
     if (typeof dispatchId !== 'string' || !ID.test(dispatchId)) return fail('invalid_input', 'That is not a worker id Orca uses.')
     const shown = await this.read(ORCA_COMMANDS.worker(dispatchId), signal)
@@ -267,6 +274,28 @@ export class OrcaWorkers {
     const settings = rec(shown.value.settings)
     const ran = rec(settings?.runtime)
     const asked = rec(settings?.configured)
-    return { ok: true, value: { dispatchId, model: str(ran?.model) ?? str(asked?.model), effort: str(ran?.effort) ?? str(asked?.effort) } }
+    const safe = (id: string | null): string | null => (id !== null && ID.test(id) ? id : null)
+    const taskId = safe(str(shown.value.taskId))
+    const runId = safe(str(shown.value.runId))
+    const [tasks, dispatched] = await Promise.all([
+      taskId && runId ? this.read(ORCA_COMMANDS.tasks(runId), signal) : null,
+      taskId ? this.read(ORCA_COMMANDS.dispatch(taskId), signal) : null
+    ])
+    const task = tasks?.ok ? rec(list(tasks.value.tasks).find((item) => str(rec(item)?.id) === taskId)) : null
+    const text = block(str(task?.spec), TASK_CHARS)
+    // A task handed out again has a newer Dispatch; only this worker's own record names who started it.
+    const dispatch = dispatched?.ok ? rec(dispatched.value.dispatch) : null
+    const mine = dispatch && str(dispatch.id) === dispatchId ? dispatch : null
+    return {
+      ok: true,
+      value: {
+        dispatchId,
+        model: str(ran?.model) ?? str(asked?.model),
+        effort: str(ran?.effort) ?? str(asked?.effort),
+        task: text.text,
+        taskCut: text.cut,
+        orchestrator: mine ? line(str(mine.creator_orca_session_id) ?? str(mine.creator_handle), 80) : null
+      }
+    }
   }
 }

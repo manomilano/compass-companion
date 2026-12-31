@@ -195,7 +195,6 @@ test('the history joins the last status with Orca’s workers, and answers with 
       scope: { source: 'all' }
     })
   )
-  fake.on('orca', ORCA_COMMANDS.runs, envelope({ runs: [{ id: 'run_sample0001', objective: 'Ship the sample export feature' }] }))
   fake.on('orca', ORCA_COMMANDS.tasks('run_sample0001'), envelope({ tasks: [{ id: 'task_sample0001', task_title: 'Ask person@example.com about the sample export', spec: `Synthetic text naming ${join(fake.home, 'private-notes.txt')}` }] }))
   const worker = await mounted(fake, project, [project])
 
@@ -211,7 +210,6 @@ test('the history joins the last status with Orca’s workers, and answers with 
   assert.equal(entry.route?.costTier, 'economy')
   assert.equal(entry.from, 'Sample project')
   assert.equal(entry.workspace, 'new-worktree')
-  assert.equal(entry.run, 'Ship the sample export feature')
   assert.equal(entry.request, 'Ask <email> about the sample export')
   assert.ok(entry.location?.startsWith('~'))
   assert.ok(!JSON.stringify(after).includes(fake.home))
@@ -220,8 +218,17 @@ test('the history joins the last status with Orca’s workers, and answers with 
   const refused = await worker.request('history.detail', { dispatchId: 'dsp_sample0001 --stop' })
   assert.ok(!refused.ok)
   assert.equal(refused.error.code, 'invalid_input')
+
+  // The whole task of an opened row leaves the worker redacted like everything else.
+  fake.on('orca', ORCA_COMMANDS.worker('dsp_sample0001'), envelope({ dispatchId: 'dsp_sample0001', taskId: 'task_sample0001', runId: 'run_sample0001', settings: { configured: { model: 'sample-model-1' } } }))
+  fake.on('orca', ORCA_COMMANDS.dispatch('task_sample0001'), envelope({ dispatch: { id: 'dsp_sample0001', creator_orca_session_id: 'sample-session-0001' } }))
+  const opened = await worker.request('history.detail', { dispatchId: 'dsp_sample0001' })
+  assert.ok(opened.ok)
+  assert.match(opened.value.task!, /^Synthetic text naming ~[\\/]private-notes\.txt$/)
+  assert.equal(opened.value.orchestrator, 'sample-session-0001')
+  assert.ok(!JSON.stringify(opened).includes(fake.home))
   // Only listings were ever started on Orca's side.
-  assert.ok(fake.lines('orca').every((line) => /^orca orchestration (worker-list|run-list|task-list) /.test(line)))
+  assert.ok(fake.lines('orca').every((line) => /^orca orchestration (worker-list|task-list|worker-show|dispatch-show) /.test(line)))
   assert.deepEqual(fake.unscripted, [])
   assert.deepEqual(worker.refusals, [])
 })

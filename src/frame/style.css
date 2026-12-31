@@ -147,7 +147,11 @@ hr { border: none; border-top: 1px solid var(--line); }
 [aria-expanded=true] .chevron { transform: rotate(45deg); }
 .disclosure-body { padding: 2px 12px 13px; }
 .kv { display: grid; grid-template-columns: minmax(70px, 29%) 1fr; gap: 7px 12px; }
-.command, .quote { white-space: pre-wrap; border-radius: 6px; background: var(--soft); padding: 10px; font-size: 12px; }
+.command { white-space: pre-wrap; border-radius: 6px; background: var(--soft); padding: 10px; font-size: 12px; }
+.task-text {
+  margin: 0 0 4px; max-height: 232px; overflow: auto; padding: 9px 10px; white-space: pre-wrap; overflow-wrap: anywhere;
+  font: 11.5px/1.55 var(--orca-font-mono, ui-monospace), monospace; background: var(--soft); border: 1px solid var(--line); border-radius: 6px;
+}
 .step + .step, .pool + .pool { border-top: 1px solid var(--line); padding-top: 10px; }
 .badge { font-size: 12px; font-weight: 550; padding: 2px 7px; background: color-mix(in srgb, currentColor 9%, transparent); border-radius: 20px; }
 .badge-neutral, .tone-neutral { color: var(--muted); }

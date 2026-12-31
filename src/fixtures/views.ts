@@ -334,7 +334,6 @@ export function workerEntry(patch: Partial<WorkerEntry> = {}): WorkerEntry {
     startedBy: 'sample-planner',
     location: '~/sample-code/sample-project',
     host: null,
-    run: 'Ship the sample export feature',
     outcome: 'running',
     taskCreatedAt: NOW - 620_000,
     taskEndedAt: null,
@@ -360,13 +359,12 @@ export function history(patch: Partial<WorkerHistory> = {}): WorkerHistory {
         workspace: 'parser-review',
         startedBy: null,
         location: '~/sample-code/sample-library',
-        run: 'Harden the sample library',
         outcome: 'succeeded',
         taskCreatedAt: NOW - 7_200_000,
         taskEndedAt: NOW - 7_000_000,
         route: null
       }),
-      workerEntry({ key: 'dsp_sample0003', dispatchId: 'dsp_sample0003', request: null, requestDetail: null, from: null, workspace: null, startedBy: null, location: null, run: null, outcome: 'failed', taskCreatedAt: null, taskEndedAt: null, route: null })
+      workerEntry({ key: 'dsp_sample0003', dispatchId: 'dsp_sample0003', request: null, requestDetail: null, from: null, workspace: null, startedBy: null, location: null, outcome: 'failed', taskCreatedAt: null, taskEndedAt: null, route: null })
     ],
     note: null,
     more: true,
@@ -376,7 +374,15 @@ export function history(patch: Partial<WorkerHistory> = {}): WorkerHistory {
 }
 
 export function workerDetail(patch: Partial<WorkerDetail> = {}): WorkerDetail {
-  return { dispatchId: 'dsp_sample0002', model: 'sample-model-2', effort: 'mid', ...patch }
+  return {
+    dispatchId: 'dsp_sample0002',
+    model: 'sample-model-2',
+    effort: 'mid',
+    task: 'Synthetic task text: read the sample parser and list what could go wrong.\n\n## Where to look\n\n- sample-library/parser.ts\n- sample-library/parser.test.ts\n\n## Report\n\nThree lines at most, worst problem first.',
+    taskCut: false,
+    orchestrator: 'sample-session-0001',
+    ...patch
+  }
 }
 
 export function settingsSnapshot(patch: Partial<SettingsSnapshot> = {}): SettingsSnapshot {

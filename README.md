@@ -29,7 +29,7 @@ when you pick them yourself. Review the agents, scope, target and exact commands
 | --- | --- |
 | **Agents** | Routing agents first, with usage and resets. Select an agent for all its windows. Missing readings say *Unknown*. Quieter rows explain why an agent is unavailable. |
 | **Models** | Every model your agents can run, strongest first as OrcaCompass ranks them for **Coding**, **Agentic** or **Reasoning** work, with its tier from Light to Frontier. Search by model, agent or tier. Select a model for all three scores. **Simulate a route request** sends OrcaCompass the rating an orchestrating agent would send (coding, agentic, reasoning and effort) as a dry run, and shows the route it would get with today’s usage. |
-| **History** | The workers Orca launched: each request with the project it worked in. Select a worker for the workspace, caller when reported, task excerpt, Run, model and any route still on record. |
+| **History** | The workers Orca launched: each request with the project it worked in. Select a worker for the whole text of its task, the project path, the session that orchestrated it, and the agent, model and effort it ran with. |
 | **Setup** | The focused project or computer-wide scope, CLI version and Skill coverage, then the settings: agents, favorites by tier, a usage limit and blocked models. Two more questions, each with its answer in the title, hold accounts with unknown usage and release checks, and **Reset routing preferences** sits below them. An edit is a draft: while it is not saved, a bar stays at the bottom of every tab with the number of changes, **Save** and **Discard**, and the Setup tab carries a dot. The bar opens to show what changed. **Is OrcaCompass installed correctly?** explains the CLI and the Skill, lists each with its version, folder and state, and holds the agent inventory, installing for another agent, and updating or reinstalling a single copy. |
 
 The ranking is one `orcacompass ranking` read per axis, kept until you press Refresh. Its
@@ -147,10 +147,11 @@ the project's and is not relicensed here. The masthead shows the one drawn for t
 
 - **Worker history** comes from Orca's record of its workers and projects, joined with OrcaCompass's own record of the route. OrcaCompass keeps that
   record for about an hour after a worker ends, and only for workers it routed, so older rows
-  say "No OrcaCompass route on record". Which tier was asked for, and why a route won, is not
-  recorded by any OrcaCompass release; the panel does not reconstruct it.
+  show the model and effort Orca launched and no agent. Which tier was asked for, and why a route
+  won, is not recorded by any OrcaCompass release; the panel does not reconstruct it.
 - The history lists the newest 40 workers and reads tasks for up to 8 Runs; a request Orca does
-  not return is shown as Unknown. **From** uses the workspace’s registered project or its
+  not return is shown as Unknown. An opened worker shows the first 20,000 characters of its task
+  and Orca's id for the session that started it, when Orca records one. **From** uses the workspace’s registered project or its
   repository ID in Orca’s project list. A missing project or caller stays Unknown. The panel
   never infers a project from the worktree folder.
 - **Agent names per Skill copy** come from the Skill installer's inventory, which needs `npx`
