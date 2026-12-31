@@ -23,9 +23,7 @@ shows a command to run yourself, *none* = not in the panel and left untouched.
 | Preview a settings change | action (Setup › Preview effect) | `orcacompass setup --preview --stdin --json` | `setup --preview` | `src/worker/compass.test.ts`, `scripts/integration.mjs` |
 | Save settings | confirmed action (Setup) | `orcacompass setup --apply --stdin --json`, `update-mode <notify\|off> --json`, `no-quota <on\|off> --json` | `setup --apply` | `src/worker/compass.test.ts`, `src/panel.test.ts`, `scripts/integration.mjs` |
 | Models this computer can route to, ranked per axis | read (Models, with a search) | `orcacompass ranking --axis <coding\|agentic\|reasoning> --json` | `ranking [--axis` | `src/worker/model.test.ts`, `src/worker/compass.test.ts`, `src/panel.test.ts` |
-| Route preview by custom needs | action (Models › picks › Try your own needs) | `orcacompass route --need coding=…,agentic=…,reasoning=… [--demand <d>] --dry-run --json` | `route --need` | `src/worker/compass.test.ts` |
-| What each tier routes to now | read (Models › What OrcaCompass would pick right now) | from `status --json` | `status --json` | `src/worker/model.test.ts`, `src/panel.test.ts` |
-| Why a tier routes there, and what is next in line | action (Models › picks, select a tier) | `orcacompass route --tier <tier> --dry-run --json` | `--dry-run` | `src/worker/compass.test.ts`, `src/panel.test.ts` |
+| Simulate a route request: the rating an orchestrator sends, and the answer | action (Models › Simulate a route request) | `orcacompass route --need coding=…,agentic=…,reasoning=… [--demand <d>] --dry-run --json` | `route --need`, `--dry-run` | `src/worker/compass.test.ts`, `src/panel.test.ts` |
 | Routes held now and ended in the last hour | read (History, joined by worker id) | from `status --json` | `status --json` | `src/worker/model.test.ts`, `src/worker/orca.test.ts` |
 | Worker history: the request and where it came from | read (History) | `orca orchestration worker-list --limit 40 --full --json`, `run-list --limit 100 --json`, `task-list --run <id> --full --json` | Orca's command line | `src/worker/orca.test.ts`, `src/worker.test.ts`, `src/panel.test.ts` |
 | How each worker stands, in words, with a filter by result | read (History) | the worker state in `worker-list`, else the route state in `status --json` | Orca's command line | `src/panel.test.ts` |
@@ -45,7 +43,7 @@ computes no scores. Status, rankings and previews use cached or bundled evidence
 in the CLI child. The release check is separate and asks first if checks are disabled.
 
 Every 30 seconds the panel checks whether five minutes have elapsed since the last status
-read. Only a visible Agents tab, or the open picks section of Models, can refresh
+read. Only a visible Agents tab can refresh
 automatically, and any pending request defers the read. The model ranking and History are
 read when opened or on Refresh. History uses the registered
 workspace project or matches its project ID or the repository ID in Orca's worktree ID

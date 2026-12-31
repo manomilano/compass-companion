@@ -162,6 +162,7 @@ hr { border: none; border-top: 1px solid var(--line); }
 .mark-unsure::before { content: '?'; inset: 0; font-size: 11px; font-weight: 750; line-height: 9px; text-align: center; }
 /* One installed thing: its name and state on a line, then its facts. */
 .part { display: flex; flex-direction: column; gap: 7px; padding-top: 11px; border-top: 1px solid var(--line); }
+.scale-hint { color: var(--muted); font-weight: 400; }
 .part-title { font-size: 13px; font-weight: 620; }
 .segment:disabled { cursor: default; opacity: .5; }
 .filters { display: flex; flex-wrap: wrap; gap: 5px; }

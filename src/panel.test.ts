@@ -41,10 +41,9 @@ import { fixRequest } from './frame/views/install.ts'
 import { textOf, walk, type VNode } from './frame/vnode.ts'
 import type { InstallState } from './shared/types.ts'
 
-const ROUTES = 'Route per tier'
 const WORKERS = 'Worker history'
 const MODELS = 'Models'
-const PICKS = 'What OrcaCompass would pick right now'
+const SIMULATOR = 'Simulate a route request'
 
 /** The result written under a worker's task in the history, and the shape drawn beside it. */
 function resultOf(tree: VNode, key: string): { word: string; mark: string; tone: string } {
@@ -280,35 +279,45 @@ test('Agents: unknown usage is never shown as zero', async () => {
   assert.equal(panel.names().filter((name) => MUTATING.includes(name)).length, 0)
 })
 
-test('Models: the picks are a table per tier, and a row only ever asks for a dry-run preview', async () => {
+test('Models: the simulator sends the rating an orchestrator would, as a dry run, and shows the answer', async () => {
   const panel = await open({ tab: 'models', requests: { 'compass.overview': ok(overview()), 'route.preview': ok(routePreview('ok')) } })
-  // The status behind the picks is only read once the section is opened.
+  await panel.press(SIMULATOR)
+  // Opening it asks nothing: no status read, no route, and no table of tiers.
   assert.deepEqual(panel.inputs('compass.overview'), [])
-  await panel.press(PICKS)
-  assert.deepEqual(panel.rows(ROUTES), ['light', 'daily', 'advanced', 'frontier'])
-  assert.deepEqual(panel.cells(ROUTES, 'daily'), ['Daily', 'example-agent sample-model-1', 'low'])
-  assert.equal(panel.cells(ROUTES, 'advanced')[1], 'Asks you')
-  assert.equal(panel.cells(ROUTES, 'frontier')[1], 'No route')
+  assert.deepEqual(panel.inputs('route.preview'), [])
+  assert.ok(!walk(panel.tree()).some((node) => node.tag === 'table' && node.props['aria-label'] === 'Route per tier'))
+  assert.equal(panel.button('Try your own needs'), null)
+  assert.ok(panel.sees(/the orchestrating agent rates the job and sends that rating to OrcaCompass/))
   assert.ok(panel.sees(/nothing is launched or reserved/i))
 
-  await panel.selectRows(ROUTES, ['daily'])
-  assert.deepEqual(panel.inputs('route.preview'), [{ tier: 'daily' }])
-  assert.ok(panel.sees('Preview'), 'the detail is labeled as a preview')
+  // Each rating is a row of levels to press, not a list to open.
+  const groups = walk(panel.tree()).filter((node) => node.props.role === 'radiogroup' && ['Coding', 'Agentic', 'Reasoning', 'Effort'].includes(String(node.props['aria-label'])))
+  assert.deepEqual(groups.map((group) => [group.props['aria-label'], walk(group).filter((node) => node.props.role === 'radio').map((node) => textOf(node)).join(' ')]), [
+    ['Coding', 'Min Low Mid High Top'], ['Agentic', 'Min Low Mid High Top'], ['Reasoning', 'Min Low Mid High Top'], ['Effort', 'Auto Low Mid High Top']
+  ])
+  assert.ok(!walk(panel.tree()).some((node) => node.tag === 'select'))
+
+  await panel.press('Coding: High')
+  await panel.press('Ask OrcaCompass')
+  // Auto effort sends none, which leaves the effort to OrcaCompass.
+  assert.deepEqual(panel.inputs('route.preview'), [{ needs: { coding: 'high', agentic: 'low', reasoning: 'low' } }])
+  assert.ok(panel.sees('OrcaCompass answers'))
+  assert.ok(panel.sees('Dry run'), 'the answer is labeled as a dry run')
   assert.ok(panel.sees('Would route'))
   assert.ok(panel.sees('example-agent · sample-model-1 · low'), 'the route is written as agent, model and effort')
+  assert.ok(panel.sees(/For coding high · agentic low · reasoning low · effort auto\./))
   assert.deepEqual(panel.rows('Next in line').length > 0, true)
 
-  assert.deepEqual([...new Set(panel.names())].sort(), ['compass.capabilities', 'compass.overview', 'install.state', 'models.read', 'route.preview'])
-})
+  // A changed request marks the answer as out of date until it is asked again.
+  assert.ok(!panel.sees(/changed since this answer/))
+  await panel.press('Effort: Top')
+  assert.ok(panel.sees(/The request above changed since this answer/))
+  await panel.press('Ask again')
+  assert.deepEqual(panel.inputs('route.preview')[1], { needs: { coding: 'high', agentic: 'low', reasoning: 'low' }, demand: 'top' })
+  assert.ok(panel.sees(/For coding high · agentic low · reasoning low · effort top\./))
+  assert.ok(!panel.sees(/changed since this answer/))
 
-test('Models: your own needs are a dry run too, shown as their own row', async () => {
-  const panel = await open({ tab: 'models', requests: { 'compass.overview': ok(overview()), 'route.preview': ok(routePreview('ok')) } })
-  await panel.press(PICKS)
-  await panel.press('Try your own needs')
-  await panel.choose('Coding', 'high')
-  await panel.press('Preview')
-  assert.deepEqual(panel.inputs('route.preview'), [{ needs: { coding: 'high', agentic: 'low', reasoning: 'low' } }])
-  assert.ok(panel.rows(ROUTES).includes('custom'))
+  assert.deepEqual([...new Set(panel.names())].sort(), ['compass.capabilities', 'install.state', 'models.read', 'route.preview'])
   assert.equal(panel.names().filter((name) => MUTATING.includes(name)).length, 0)
 })
 
@@ -492,8 +501,8 @@ test('History: an empty history says so', async () => {
 
 test('Models: a dry run that reports a reservation is flagged', async () => {
   const panel = await open({ tab: 'models', requests: { 'compass.overview': ok(overview()), 'route.preview': ok(routePreview('ok', { unexpectedReservation: true })) } })
-  await panel.press(PICKS)
-  await panel.selectRows(ROUTES, ['light'])
+  await panel.press(SIMULATOR)
+  await panel.press('Ask OrcaCompass')
   assert.ok(panel.titled('This dry run reported a reservation'))
 })
 
@@ -1122,11 +1131,13 @@ test('automatic status reads wait five minutes, require a visible status tab and
   panel.app.tick(due, true)
   await panel.press('History')
   panel.app.tick(due, true)
-  // The model ranking does not move with usage: only its picks section follows the status.
+  // Nothing on the Models tab moves with usage: the simulator asks only when it is told to.
   await panel.press('Models')
   panel.app.tick(due, true)
+  await panel.press(SIMULATOR)
+  panel.app.tick(due, true)
   assert.equal(reads, 1)
-  await panel.press(PICKS)
+  await panel.press('Agents')
   panel.app.tick(due, true)
   panel.app.tick(due + STATUS_INTERVAL, true)
   assert.equal(reads, 2)
@@ -1174,9 +1185,11 @@ test('unsupported commands stay hidden and older releases can still show status'
   assert.ok(panel.sees(/does not support installing individual Skills/))
   assert.ok(!panel.button('Install the Skill for another agent'))
   await panel.press('Models')
-  await panel.press(PICKS)
+  await panel.press(SIMULATOR)
   assert.ok(panel.sees(/does not support dry runs/))
-  assert.ok(!panel.button('Try your own needs'))
+  assert.equal(panel.button('Ask OrcaCompass'), null)
+  panel.app.simulate()
+  await panel.settle()
   assert.deepEqual(panel.inputs('route.preview'), [])
 })
 

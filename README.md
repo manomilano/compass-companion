@@ -28,16 +28,16 @@ when you pick them yourself. Review the agents, scope, target and exact commands
 | Tab | What you get |
 | --- | --- |
 | **Agents** | Routing agents first, with usage and resets. Select an agent for all its windows. Missing readings say *Unknown*. Quieter rows explain why an agent is unavailable. |
-| **Models** | Every model your agents can run, strongest first as OrcaCompass ranks them for **Coding**, **Agentic** or **Reasoning** work, with its tier from Light to Frontier. Search by model, agent or tier. Select a model for all three scores. **What OrcaCompass would pick right now** shows each tier’s route, a dry run per tier and **Try your own needs**. |
+| **Models** | Every model your agents can run, strongest first as OrcaCompass ranks them for **Coding**, **Agentic** or **Reasoning** work, with its tier from Light to Frontier. Search by model, agent or tier. Select a model for all three scores. **Simulate a route request** sends OrcaCompass the rating an orchestrating agent would send (coding, agentic, reasoning and effort) as a dry run, and shows the route it would get with today’s usage. |
 | **History** | The workers Orca launched: each request with the project it worked in. Select a worker for the workspace, caller when reported, task excerpt, Run, model and any route still on record. |
 | **Setup** | The focused project or computer-wide scope, CLI version and Skill coverage, then the settings: agents, favorites by tier, a usage limit and blocked models. Two more questions, each with its answer in the title, hold accounts with unknown usage and release checks, and **Reset routing preferences** sits below them. An edit is a draft: while it is not saved, a bar stays at the bottom of every tab with the number of changes, **Save** and **Discard**, and the Setup tab carries a dot. The bar opens to show what changed. **What is installed, and where?** explains the CLI and the Skill, lists each with its version, folder and state, and holds the agent inventory, installing for another agent, and updating or reinstalling a single copy. |
 
 The ranking is one `orcacompass ranking` read per axis, kept until you press Refresh. Its
 order and scores are OrcaCompass's; a model it has no scores for is listed as *Unranked*, never
-as zero. Agents, History and the picks share one status read. While Agents or the picks are
+as zero. Agents and History share one status read. While Agents is
 visible the panel refreshes status about every five minutes, waiting for pending requests to
-finish. History is read when you open it or press Refresh. A selected dry run has its own
-timestamp. Reopen its row to run it again.
+finish. History is read when you open it or press Refresh. A simulated request has its own
+timestamp. Press **Ask again** to run it again.
 
 Priority follows the first appearance of each agent in OrcaCompass’s ordered quota buckets.
 On 0.3.3 this comes from a Daily dry run. Unranked routing agents follow in status order,

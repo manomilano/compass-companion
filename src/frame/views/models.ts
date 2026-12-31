@@ -2,11 +2,11 @@
 // search. Every score and the starting order are OrcaCompass's own; the panel narrows the list and
 // can reorder it by a column, never changing what a row says.
 import { AXES, type Axis, type AxisScore, type ModelRanking, type RankedModel } from '../../shared/types.ts'
-import { PICKS, type App, type ModelSort } from '../app.ts'
+import { SIMULATOR, type App, type ModelSort } from '../app.ts'
 import { score } from '../format.ts'
 import { h, type VNode } from '../vnode.ts'
 import { costBars, disclosure, failureNote, muted, relative, sectionLabel, skeleton, table, unread } from './parts.ts'
-import { routePicks } from './picks.ts'
+import { routeSimulator } from './simulate.ts'
 
 const AXIS_LABEL: Record<Axis, string> = { coding: 'Coding', agentic: 'Agentic', reasoning: 'Reasoning' }
 const AXIS_HINT: Record<Axis, string> = {
@@ -173,6 +173,6 @@ export function modelsTab(app: App): VNode {
     ),
     error && data ? failureNote(error) : null,
     data ? list(app, data) : rankingBusy || !installState ? skeleton(`Asking OrcaCompass for its ${axis} ranking`, 6) : unread(error, 'The ranking has not been read yet.', () => app.loadRanking(axis)),
-    capabilities?.status ? disclosure(app, PICKS, 'What OrcaCompass would pick right now', () => routePicks(app)) : null
+    capabilities ? disclosure(app, SIMULATOR, 'Simulate a route request', () => routeSimulator(app)) : null
   )
 }

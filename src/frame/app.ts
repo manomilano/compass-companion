@@ -22,7 +22,6 @@ import type {
   SettingsPreview,
   SettingsSnapshot,
   SkillCopy,
-  Tier,
   WorkerDetail,
   WorkerHistory
 } from '../shared/types.ts'
@@ -32,8 +31,8 @@ export const STATUS_INTERVAL = 5 * 60_000
 /** What the Models table is ordered by. `score` strongest first is OrcaCompass's own order. */
 export type ModelSort = { by: 'score' | 'cost'; direction: 'ascending' | 'descending' }
 export const TAB_IDS = ['overview', 'models', 'history', 'setup'] as const
-/** The section of the Models tab that shows where each tier would go right now. */
-export const PICKS = 'models.picks'
+/** The section of the Models tab that simulates a route request. */
+export const SIMULATOR = 'models.simulate'
 /** The section of Setup where models are blocked; its list of models is the ranking's. */
 export const BLOCKED = 'settings.blocked'
 /** The list of changes inside the bar that holds Save and Discard. */
@@ -114,14 +113,15 @@ export interface State {
   /** The row open in the model list. */
   modelFocus: string | null
 
-  routes: Record<string, Result<RoutePreview>>
-  routeBusy: string | null
+  /** The rating the simulator sends, as an orchestrating agent would rate a job. */
   needCoding: Level
   needAgentic: Level
   needReasoning: Level
   needDemand: Demand | 'default'
-  /** The row open in the table of picks: a tier, or `custom`. */
-  routeFocus: string | null
+  /** OrcaCompass's answer to the last simulated request, and the request it answered. */
+  simulation: Result<RoutePreview> | null
+  simulated: RoutePreviewRequest | null
+  simulating: boolean
 
   history: WorkerHistory | null
   historyBusy: boolean
@@ -236,13 +236,13 @@ export class App {
       modelQuery: '',
       modelSort: { by: 'score', direction: 'descending' },
       modelFocus: null,
-      routes: {},
-      routeBusy: null,
+      simulation: null,
+      simulated: null,
+      simulating: false,
       needCoding: 'mid',
       needAgentic: 'low',
       needReasoning: 'low',
       needDemand: 'default',
-      routeFocus: null,
       history: null,
       historyBusy: false,
       historyError: null,
@@ -295,7 +295,7 @@ export class App {
     this.set({ now })
     const { tab, installState, operation } = this.state
     // Usage moves; the model ranking and the worker list are read when asked for.
-    if (tab !== 'overview' && !(tab === 'models' && this.isOpen(PICKS))) return
+    if (tab !== 'overview') return
     if (!installState || installState.cli.status === 'missing' || operation?.status === 'running') return
     if (this.requests || this.overviewFlight || now - this.lastRead < STATUS_INTERVAL) return
     void this.loadOverview()
@@ -312,7 +312,6 @@ export class App {
     if (next === 'models') {
       // A release known not to rank models is not asked; the tab says so instead.
       if (!state.rankings[state.modelAxis] && state.capabilities?.ranking !== false) void this.loadRanking(state.modelAxis)
-      if (this.isOpen(PICKS) && state.overview === null) void this.loadOverview()
     }
     if (next === 'history') {
       // The history joins the routes of the last status read, so that comes first.
@@ -328,8 +327,6 @@ export class App {
 
   toggle(id: string, byDefault = false): void {
     this.set({ open: { ...this.state.open, [id]: !this.isOpen(id, byDefault) } })
-    // The picks come from the status, which the Models tab does not otherwise need.
-    if (id === PICKS && this.isOpen(id) && this.state.overview === null && this.state.installState?.cli.status !== 'missing') void this.loadOverview()
     // Blocking picks from the models OrcaCompass lists, so nothing has to be typed.
     const { rankings, rankingBusy, capabilities, modelAxis } = this.state
     if (id === BLOCKED && this.isOpen(id) && !Object.keys(rankings).length && !rankingBusy && capabilities?.ranking !== false) void this.loadRanking(modelAxis)
@@ -359,7 +356,6 @@ export class App {
         run: () => {
           this.set({ rankings: {} })
           void this.loadRanking(state.modelAxis)
-          if (this.isOpen(PICKS)) void this.loadOverview()
         }
       }
     }
@@ -536,7 +532,7 @@ export class App {
       this.set({ operation: answer.value.operation })
       if (answer.value.operation.status !== 'running') break
     }
-    this.set({ selected: [], newAgents: [], overview: null, rankings: {}, routes: {}, routeFocus: null, checkedAt: null })
+    this.set({ selected: [], newAgents: [], overview: null, rankings: {}, simulation: null, simulated: null, checkedAt: null })
     await this.loadInstall(false)
     if (this.state.tab === 'overview') await this.loadOverview()
   }
@@ -708,9 +704,9 @@ export class App {
 
   private async settingsChangedOutside(): Promise<void> {
     const { tab, snapshot, modelAxis } = this.state
-    const routing = tab === 'overview' || (tab === 'models' && this.isOpen(PICKS))
+    const routing = tab === 'overview'
     // What was worked out from the old settings is read again where it shows, and dropped elsewhere.
-    this.set({ routes: {}, routeFocus: null, ...(routing || tab === 'history' ? {} : { overview: null }), ...(tab === 'models' ? {} : { rankings: {} }) })
+    this.set({ simulation: null, simulated: null, ...(routing || tab === 'history' ? {} : { overview: null }), ...(tab === 'models' ? {} : { rankings: {} }) })
     if (routing) void this.loadOverview()
     if (tab === 'models' && this.state.capabilities?.ranking !== false) void this.loadRanking(modelAxis)
     if (!snapshot) return
@@ -785,7 +781,7 @@ export class App {
       const answer = await this.request('settings.save', { draft, fingerprint: snapshot.fingerprint }, 120_000)
       if (answer.ok) {
         this.adopt(answer.value.snapshot)
-        this.set({ settingsNotes: answer.value.notes, overview: null, rankings: {}, routes: {}, routeFocus: null })
+        this.set({ settingsNotes: answer.value.notes, overview: null, rankings: {}, simulation: null, simulated: null })
         if (snapshot.values.updateMode !== answer.value.snapshot.values.updateMode) await this.loadInstall(false)
       } else this.set({ settingsError: answer.error })
     } catch (error) {
@@ -795,28 +791,23 @@ export class App {
     }
   }
 
-  async previewRoute(label: string, request: RoutePreviewRequest): Promise<void> {
-    this.set({ routeBusy: label })
+  /** The request the simulator would send now: the needs and, unless left to OrcaCompass, the effort. */
+  simulationRequest(): RoutePreviewRequest {
+    const { needCoding, needAgentic, needReasoning, needDemand } = this.state
+    return { needs: { coding: needCoding, agentic: needAgentic, reasoning: needReasoning }, ...(needDemand === 'default' ? {} : { demand: needDemand }) }
+  }
+
+  /** Sends OrcaCompass the rating an orchestrating agent would send, as a dry run, and keeps what it was for. */
+  async simulate(): Promise<void> {
+    if (this.state.simulating || !this.state.capabilities?.routeDryRun || !this.state.capabilities.routeNeeds) return
+    const request = this.simulationRequest()
+    this.set({ simulating: true })
     let answer: Result<RoutePreview>
     try {
       answer = await this.request('route.preview', request, 120_000)
     } catch (error) {
       answer = { ok: false, error: failure(error) }
     }
-    this.set({ routes: { ...this.state.routes, [label]: answer }, routeBusy: null })
-  }
-
-  /** Always use a fresh preview when opening a tier. */
-  focusRoute(label: string | null): void {
-    this.set({ routeFocus: label })
-    if (label === null || label === 'custom' || !this.state.capabilities?.routeDryRun || this.state.routeBusy !== null) return
-    void this.previewRoute(label, { tier: label as Tier })
-  }
-
-  /** A dry run for needs the person picked, shown as its own row of the table of picks. */
-  previewCustom(): void {
-    const { needCoding, needAgentic, needReasoning, needDemand } = this.state
-    this.set({ routeFocus: 'custom' })
-    void this.previewRoute('custom', { needs: { coding: needCoding, agentic: needAgentic, reasoning: needReasoning }, ...(needDemand === 'default' ? {} : { demand: needDemand }) })
+    this.set({ simulation: answer, simulated: request, simulating: false })
   }
 }
