@@ -409,6 +409,36 @@ test('Models: a release without a ranking says so and asks for nothing', async (
   assert.ok(failed.button('Try again'))
 })
 
+test('a leftover Skill copy beside a good one is a footnote, not a warning', async () => {
+  const leftover = globalCopy({ key: 'copy-old', version: null, status: 'unknown', statusText: 'Unknown version: this copy carries no reliable version stamp.', location: '~/.sample-agent/skills/orcacompass', folders: ['.sample-agent'], agents: [] })
+  const state: InstallState = { ...staleProjectInstall(), skills: [globalCopy({ agents: [{ id: 'example-agent', name: 'Example Agent' }] }), leftover] }
+  const panel = await open({ tab: 'setup', requests: { 'install.state': state } })
+  const header = walk(panel.tree()).find((node) => node.tag === 'header')!
+  assert.match(textOf(header), /Up to date/)
+  assert.ok(!panel.sees(/Review Skill|needs a look/))
+  assert.ok(!panel.button('Update') && !panel.button('Review repairs'))
+  assert.ok(panel.sees('Everything is up to date.'))
+  assert.ok(panel.sees(/One more Skill copy is on this computer that updates leave alone/))
+
+  // Opened, it says why nothing updates it, and it cannot be ticked for a reinstall that would fail.
+  await panel.press('Show')
+  assert.ok(panel.sees(/No agent the Skill installer lists reads this folder/))
+  const boxes = walk(panel.tree()).filter((node) => node.tag === 'label' && /^Skill · /.test(textOf(node))).map((node) => textOf(node))
+  assert.equal(boxes.length, 1)
+  assert.match(boxes[0]!, /1\.2\.0 · Current/)
+
+  // Before the installer has been asked, the panel says so instead of guessing.
+  const unasked = await open({ tab: 'setup', requests: { 'install.state': { ...state, skills: [state.skills[0]!, { ...leftover, agents: null }] } } })
+  await unasked.press('Show')
+  assert.ok(unasked.sees(/Not checked yet\. Load agent details/))
+  assert.ok(!unasked.sees(/No agent the Skill installer lists/))
+
+  // With no good copy at all, it is the thing to look at.
+  const only = await open({ tab: 'setup', requests: { 'install.state': { ...state, skills: [leftover] } } })
+  assert.match(textOf(walk(only.tree()).find((node) => node.tag === 'header')!), /Skill needs a look/)
+  assert.ok(only.button('Review repairs'))
+})
+
 test('Setup: one page holds what is installed and the settings, and a missing CLI shows no settings', async () => {
   const panel = await open({ tab: 'setup' })
   assert.ok(panel.sees(/Shared by all projects/))

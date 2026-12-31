@@ -110,7 +110,8 @@ function details(app: App, state: InstallState, locked: boolean): VNode {
       ])
     ]),
     state.skills.map((copy) => [
-      missing || !canInstall
+      // A copy no agent reads cannot be reinstalled for anyone, so it is not offered for selection.
+      missing || !canInstall || copy.agents?.length === 0
         ? h('h3', { class: 'sub' }, `Skill · ${copy.scope} · ${copy.version ?? 'Unknown'}`)
         : choose(`copy|${copy.key}`, `Skill · ${copy.scope} · ${copy.version ?? 'Unknown'} · ${STATUS_LABEL[copy.status]}`),
       keyValues([
@@ -118,6 +119,8 @@ function details(app: App, state: InstallState, locked: boolean): VNode {
         { label: 'Folders', value: copy.folders.join(', ') },
         ...(copy.agents?.length ? [{ label: 'Agents', value: copy.agents.map((agent) => agent.name).join(', ') }] : []),
         { label: 'State', value: copy.statusText },
+        ...(copy.agents?.length === 0 ? [{ label: 'Used by', value: 'No agent the Skill installer lists reads this folder, so nothing updates it. It is likely left over from an older release. Delete the folder yourself if you do not need it.' }] : []),
+        ...(!copy.agents && !['current', 'stale'].includes(copy.status) ? [{ label: 'Used by', value: 'Not checked yet. Load agent details to see whether any agent still reads this folder.' }] : []),
         ...(copy.overlap ? [{ label: 'Note', value: 'Also installed in the other scope; which one the agent loads is not verified' }] : [])
       ])
     ]),
@@ -147,7 +150,11 @@ export function installSummary(app: App): VNode {
   const project = skills.some((copy) => copy.scope === 'project')
   const scope = global && project ? 'All projects, plus a separate project copy' : global ? 'All projects' : project ? 'This project only' : 'Not installed'
   const tools = state.prerequisites.filter((item) => !item.ok)
-  const repair = skills.some((copy) => !['current', 'stale'].includes(copy.status))
+  // Copies that cannot be compared or were edited. Beside a good copy they are only a footnote;
+  // when no copy is good they are the thing to look at.
+  const odd = skills.filter((copy) => !['current', 'stale'].includes(copy.status))
+  const good = skills.some((copy) => copy.status === 'current' || copy.status === 'stale')
+  const repair = odd.length > 0 && !good
   const conflict = cli.status === 'conflict' || cli.status === 'unreadable'
   const ready = !locked && !tools.length
   const context = workspace.location === 'none' ? 'This computer only' : workspace.location === 'remote' ? 'Remote project' : 'Focused project'
@@ -186,7 +193,13 @@ export function installSummary(app: App): VNode {
       tools.length ? callout('warning', tools[0]!.name === 'node' ? 'Node.js is needed first' : 'npm is needed first',
         tools.map((item) => h('p', null, item.note ?? `${item.name} was not found.`))) : null,
       conflict ? callout('warning', null, h('p', null, state.warnings[0] ?? cli.statusText)) : null,
-      nextStep()
+      nextStep(),
+      odd.length && good && !plan
+        ? h('div', { class: 'row' },
+            muted(odd.length === 1 ? 'One more Skill copy is on this computer that updates leave alone.' : `${odd.length} more Skill copies are on this computer that updates leave alone.`),
+            app.isOpen('install.details') ? null : button('Show', { small: true, kind: 'ghost', onPress: () => app.toggle('install.details') })
+          )
+        : null
     )
   )
 }
