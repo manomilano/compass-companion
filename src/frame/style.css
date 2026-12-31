@@ -176,7 +176,8 @@ tr[aria-selected=true] td:first-child { box-shadow: inset 2px 0 var(--primary); 
 .table-scroll:has([aria-label="Models"]) { max-height: clamp(230px, 52vh, 620px); }
 [aria-label="Models"] th:first-child { width: 34%; }
 [aria-label="Models"] .band { width: 26%; overflow-wrap: normal; word-break: normal; }
-[aria-label="Models"] .num { width: 27%; }
+/* The score reads from the left edge of its bar, with air before the cost bars. */
+[aria-label="Models"] .num { width: 27%; text-align: left; padding-right: clamp(10px, 4vw, 26px); }
 [aria-label="Models"] .cost-col { width: 13%; text-align: right; }
 .cost { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; vertical-align: middle; --tone: var(--ok); }
 .cost i { width: 4px; border-radius: 1.5px; background: color-mix(in srgb, var(--fg) 16%, transparent); }
