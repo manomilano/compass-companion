@@ -120,7 +120,7 @@ test('update checks and the no-quota switch are described but never put in the s
     changes.map((change) => change.label),
     ['Update checks', 'Accounts without quota data']
   )
-  assert.equal(changes[0]!.after, 'off')
+  assert.equal(changes[0]!.after, 'never checked')
 })
 
 test('only turning the no-quota switch on is flagged as possible billing', () => {
@@ -155,6 +155,11 @@ test('leaving unattended updates says that they stop', () => {
   const draft = cloneValues(values)
   draft.updateMode = 'notify'
   assert.match(describeChanges(values, draft)[0]!.after, /unattended updates off/)
+  // The change is written in the panel's words, not the CLI's mode names.
+  assert.equal(describeChanges(values, draft)[0]!.before, 'checked and installed unattended')
+  assert.equal(describeChanges(values, draft)[0]!.after, 'checked about once a day (turns unattended updates off)')
+  draft.updateMode = 'off'
+  assert.match(describeChanges(values, draft)[0]!.after, /^never checked/)
 })
 
 test('an unknown saved mode is written as unknown, not as a default', () => {

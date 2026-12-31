@@ -191,6 +191,24 @@ export function pendingBar(app: App): VNode | null {
   )
 }
 
+/**
+ * Checking for releases is on or off, so it is a switch. Unattended updates get a switch of their
+ * own only while they are on: this panel can turn them off, and never turns them on.
+ */
+function releaseChecks(app: App, unattended: boolean, mode: string): (VNode | null)[] {
+  const set = (next: string) => app.editDraft((current) => ({ ...current, updateMode: next }))
+  return [
+    sectionLabel('Check for new releases automatically?'),
+    muted(mode === 'auto' ? 'About once a day the CLI checks for a new release and installs it by itself.' : 'About once a day the CLI checks for a new release and tells you. It installs nothing by itself.'),
+    // Switching back on returns to what is saved, so the change is undone rather than replaced.
+    checkbox('Check about once a day', mode !== 'off', (on) => set(on ? (unattended ? 'auto' : 'notify') : 'off'), { switch: true }),
+    unattended ? checkbox('Install new releases unattended', mode === 'auto', (on) => set(on ? 'auto' : 'notify'), { switch: true, disabled: mode === 'off' }) : null,
+    unattended
+      ? muted('Once this is switched off and saved, only a terminal can turn it on again.')
+      : h('p', { class: 'muted' }, 'To have releases install by themselves, run ', h('code', { class: 'nowrap' }, 'orcacompass auto-update enable'), ' in a terminal.')
+  ]
+}
+
 export function settingsSections(app: App): VNode {
   const { snapshot: base, draft: values, settingsBusy, settingsError: error, confirmReset } = app.state
 
@@ -229,15 +247,7 @@ export function settingsSections(app: App): VNode {
       sectionLabel('Allow accounts with unknown usage?'),
       muted('These accounts may charge per use.'),
       checkbox('Allow accounts without quota data', values.noQuota === true, (on) => app.editDraft((current) => ({ ...current, noQuota: on })), { switch: true, disabled: values.noQuota === null }),
-      values.updateMode === null
-        ? null
-        : select(
-            'When should the CLI check for releases?',
-            values.updateMode,
-            [{ value: 'notify', label: 'About once a day' }, { value: 'off', label: 'Never' }, ...(base.values.updateMode === 'auto' ? [{ value: 'auto', label: 'Unattended updates (current)' }] : [])],
-            (value) => app.editDraft((current) => ({ ...current, updateMode: value }))
-          ),
-      muted('To enable unattended updates, use a terminal. ', h('code', null, 'orcacompass auto-update enable')),
+      values.updateMode === null ? null : releaseChecks(app, base.values.updateMode === 'auto', values.updateMode),
       confirmReset
         ? callout(
             'warning',
@@ -245,7 +255,7 @@ export function settingsSections(app: App): VNode {
             h('p', null, 'All agents on, no favorites, nothing blocked. You still save it yourself.'),
             actions(button('Reset', { small: true, kind: 'danger', onPress: () => app.resetDraft() }), button('Keep', { small: true, kind: 'ghost', onPress: () => app.set({ confirmReset: false }) }))
           )
-        : actions(button('Reset to defaults…', { small: true, kind: 'ghost', disabled: settingsBusy !== null, onPress: () => app.set({ confirmReset: true }) }))
+        : actions(button('Reset to defaults…', { small: true, disabled: settingsBusy !== null, onPress: () => app.set({ confirmReset: true }) }))
     ]),
     muted(dirty ? 'Not applied yet. Save or Discard in the bar below.' : 'Nothing changes until you press Save. Saved settings apply to all projects.')
   )

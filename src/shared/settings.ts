@@ -81,6 +81,12 @@ export function validateDraft(draft: SettingsDraft): string | null {
   return null
 }
 
+/** An update mode in the words the panel uses for it. A mode with no words is shown as it is. */
+function updateModeWords(mode: string | null): string {
+  if (mode === null) return 'unknown'
+  return { notify: 'checked about once a day', off: 'never checked', auto: 'checked and installed unattended' }[mode] ?? mode
+}
+
 export function describeChanges(base: SettingsValues, draft: SettingsDraft): SettingsChange[] {
   const changes: SettingsChange[] = []
   if (draft.agentsReset) {
@@ -106,8 +112,8 @@ export function describeChanges(base: SettingsValues, draft: SettingsDraft): Set
   if (draft.updateMode !== base.updateMode) {
     changes.push({
       label: 'Update checks',
-      before: base.updateMode ?? 'unknown',
-      after: `${draft.updateMode ?? 'unknown'}${base.updateMode === 'auto' ? ' (turns unattended updates off)' : ''}`,
+      before: updateModeWords(base.updateMode),
+      after: `${updateModeWords(draft.updateMode)}${base.updateMode === 'auto' ? ' (turns unattended updates off)' : ''}`,
       billing: false
     })
   }

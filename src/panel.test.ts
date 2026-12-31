@@ -926,6 +926,52 @@ test('Settings: Preview effect asks OrcaCompass and changes nothing', async () =
   assert.ok(panel.sees('1 change not applied yet'))
 })
 
+test('Settings: checking for releases is a switch, and unattended updates are never turned on here', async () => {
+  const panel = await open({ tab: 'setup', requests: { 'settings.read': ok(settingsSnapshot()) } })
+  await panel.press('Advanced settings')
+  // Two choices are a switch, not a list to open.
+  assert.ok(!walk(panel.tree()).some((node) => node.tag === 'select' && walk(node).some((option) => /once a day|Never/.test(textOf(option)))))
+  assert.equal(panel.checked('Check about once a day'), true)
+  assert.ok(panel.sees(/It installs nothing by itself/))
+  assert.ok(panel.sees('orcacompass auto-update enable'))
+  assert.ok(!walk(panel.tree()).some((node) => node.tag === 'label' && /unattended/.test(textOf(node))))
+
+  await panel.toggle('Check about once a day')
+  assert.equal(panel.app.state.draft?.updateMode, 'off')
+  assert.ok(panel.sees('1 change not applied yet'))
+  await panel.toggle('Check about once a day')
+  assert.equal(panel.app.state.draft?.updateMode, 'notify')
+  assert.ok(!panel.sees(/not applied yet$/))
+})
+
+test('Settings: unattended updates that are on can be switched off, and back before saving', async () => {
+  const saved = settingsSnapshot()
+  saved.values.updateMode = 'auto'
+  const panel = await open({ tab: 'setup', requests: { 'settings.read': ok(saved) } })
+  await panel.press('Advanced settings')
+  assert.equal(panel.checked('Check about once a day'), true)
+  assert.equal(panel.checked('Install new releases unattended'), true)
+  assert.ok(panel.sees(/installs it by itself/))
+  // The terminal command turns them on; there is nothing to turn on while they already are.
+  assert.ok(!panel.sees('orcacompass auto-update enable'))
+
+  await panel.toggle('Install new releases unattended')
+  assert.equal(panel.app.state.draft?.updateMode, 'notify')
+  assert.equal(panel.checked('Check about once a day'), true)
+  // Before saving, the saved state can be put back.
+  await panel.toggle('Install new releases unattended')
+  assert.equal(panel.app.state.draft?.updateMode, 'auto')
+
+  // No checks means nothing to install: the second switch goes off with the first and cannot be pressed.
+  await panel.toggle('Check about once a day')
+  assert.equal(panel.app.state.draft?.updateMode, 'off')
+  assert.equal(panel.checked('Install new releases unattended'), false)
+  await assert.rejects(panel.toggle('Install new releases unattended'))
+  await panel.toggle('Check about once a day')
+  assert.equal(panel.app.state.draft?.updateMode, 'auto')
+  assert.ok(!panel.names().includes('settings.save'))
+})
+
 test('Settings: a billed route cannot be saved before it is acknowledged', async () => {
   const panel = await open({ tab: 'setup', requests: { 'settings.read': ok(settingsSnapshot()), 'settings.save': ok({ snapshot: settingsSnapshot(), notes: [] }) } })
   await panel.press('Advanced settings')
