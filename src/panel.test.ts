@@ -718,19 +718,21 @@ test('a cached newer CLI from status is compared with disk and shown in the head
   assert.deepEqual(panel.inputs('install.check'), [])
 })
 
-test('routing agents follow bucket order, then status order, with unavailable agents last', async () => {
+test('routing agents follow bucket order, then the unavailable ones from nearest to working to not installed', async () => {
   const data = overview()
   const first = data.agents[0]!
   data.agents.unshift(
     { ...first, id: 'disabled', skipped: 'excluded by config' },
     { ...first, id: 'absent', installed: false },
     { ...first, id: 'off', enabledInOrca: 'no' },
-    { ...first, id: 'signed-out', skipped: 'not signed in or unavailable' }
+    { ...first, id: 'signed-out', skipped: 'not signed in or unavailable' },
+    { ...first, id: 'other', skipped: 'not used: a synthetic reason' }
   )
   data.priority.unshift('off')
   const panel = await open({ requests: { 'compass.overview': ok(data) } })
-  assert.deepEqual(panel.rows('Agents and usage'), ['sample-coder', 'example-agent', 'sample-reviewer', 'sample-planner', 'disabled', 'absent', 'off', 'signed-out'])
-  assert.equal(walk(panel.tree()).filter((node) => node.props.class === 'row-off').length, 4)
+  assert.deepEqual(panel.rows('Agents and usage'), ['sample-coder', 'example-agent', 'sample-reviewer', 'sample-planner', 'signed-out', 'disabled', 'off', 'other', 'absent'])
+  assert.deepEqual(['signed-out', 'disabled', 'off', 'absent'].map((key) => panel.cells('Agents and usage', key)[1]), ['Not signed in', 'Off in settings', 'Off in Orca', 'Not installed'])
+  assert.equal(walk(panel.tree()).filter((node) => node.props.class === 'row-off').length, 5)
   const fallback = await open({ requests: { 'compass.overview': ok({ ...data, priority: [] }) } })
   assert.ok(fallback.sees(/Priority unavailable/))
   assert.equal(fallback.rows('Agents and usage')[0], 'example-agent')

@@ -86,7 +86,13 @@ export function agentsTab(app: App): VNode {
   }
 
   const routing = data.agents.filter((agent) => !unavailable(agent, data))
-  const inactive = data.agents.filter((agent) => unavailable(agent, data))
+  // Below the routing agents, the nearest to working comes first: one sign-in away, then switched
+  // off by choice, then anything else, and last an agent that is not on this computer at all.
+  const distance = (agent: AgentView): number => {
+    const index = ['Not signed in', 'Off in settings', 'Off in Orca'].indexOf(unavailable(agent, data) ?? '')
+    return unavailable(agent, data) === 'Not installed' ? 4 : index === -1 ? 3 : index
+  }
+  const inactive = data.agents.filter((agent) => unavailable(agent, data)).sort((a, b) => distance(a) - distance(b))
   const priority = data.priority.filter((id) => routing.some((agent) => agent.id === id))
   // Stable sort keeps unranked agents in status order, including when no order is reported.
   const rank = (agent: AgentView) => priority.includes(agent.id) ? priority.indexOf(agent.id) : priority.length
