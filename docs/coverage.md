@@ -28,6 +28,7 @@ shows a command to run yourself, *none* = not in the panel and left untouched.
 | Why a tier routes there, and what is next in line | action (Models › picks, select a tier) | `orcacompass route --tier <tier> --dry-run --json` | `--dry-run` | `src/worker/compass.test.ts`, `src/panel.test.ts` |
 | Routes held now and ended in the last hour | read (History, joined by worker id) | from `status --json` | `status --json` | `src/worker/model.test.ts`, `src/worker/orca.test.ts` |
 | Worker history: the request and where it came from | read (History) | `orca orchestration worker-list --limit 40 --full --json`, `run-list --limit 100 --json`, `task-list --run <id> --full --json` | Orca's command line | `src/worker/orca.test.ts`, `src/worker.test.ts`, `src/panel.test.ts` |
+| How each worker stands, in words, with a filter by result | read (History) | the worker state in `worker-list`, else the route state in `status --json` | Orca's command line | `src/panel.test.ts` |
 | Project in From | read (History) | host `workspace.list` and `project.list` when available | `workspace:read` | `src/worker/workspace.test.ts`, `src/worker/orca.test.ts`, `src/panel.test.ts` |
 | What a past worker ran with | action (History, select a row without a route) | `orca orchestration worker-show --dispatch <id> --json` | Orca's command line | `src/worker/orca.test.ts`, `src/panel.test.ts` |
 | The tier asked for, reasons and statistics of past routes | none: not recorded by any release | — | upstream change | `src/panel.test.ts` (says "No OrcaCompass route on record") |

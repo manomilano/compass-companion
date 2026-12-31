@@ -81,29 +81,59 @@ export function poolLabel(name: string): string {
   return words ? words.charAt(0).toUpperCase() + words.slice(1) : name
 }
 
-const WORKER_OUTCOME: Record<string, string> = {
-  succeeded: 'Done',
-  completed: 'Done',
-  failed: 'Failed',
-  stopped: 'Stopped',
-  running: 'Running',
-  pending: 'Waiting',
-  released: 'Released',
-  failed_before_launch: 'Not launched',
-  cancelled_after_consumption: 'Cancelled'
+/** A shape drawn beside the word, so a status never rests on colour alone. */
+export type WorkerMark = 'done' | 'failed' | 'live' | 'waiting' | 'halted' | 'unsure' | 'none'
+
+export interface WorkerStatus {
+  label: string
+  tone: Tone
+  mark: WorkerMark
+  /** What the status means, in a sentence. */
+  meaning: string
+  /** Where it sits when statuses are listed: work in flight first, then what went wrong. */
+  rank: number
 }
 
-/** How a worker ended, in a word: Orca's own outcome first, else the state of its route. */
-export function workerOutcome(entry: Pick<WorkerEntry, 'outcome' | 'route'>): string {
+const RUNNING: WorkerStatus = { label: 'Running', tone: 'accent', mark: 'live', rank: 0, meaning: 'Orca started this worker and it has not reported a result yet.' }
+const DONE: WorkerStatus = { label: 'Done', tone: 'success', mark: 'done', rank: 4, meaning: 'The worker reported that it finished the task.' }
+
+/** Every state Orca gives a worker. */
+const ORCA_STATE: Record<string, WorkerStatus> = {
+  starting: { label: 'Starting', tone: 'accent', mark: 'live', rank: 0, meaning: 'Orca is starting this worker.' },
+  ready: RUNNING,
+  running: RUNNING,
+  in_progress: RUNNING,
+  stopping: { label: 'Stopping', tone: 'accent', mark: 'live', rank: 0, meaning: 'Orca is stopping this worker.' },
+  failed: { label: 'Failed', tone: 'danger', mark: 'failed', rank: 2, meaning: 'The worker reported that it could not finish the task, or it ended without reporting.' },
+  start_unknown: { label: 'Start unconfirmed', tone: 'warning', mark: 'unsure', rank: 3, meaning: 'Orca could not confirm that this worker started.' },
+  stop_unknown: { label: 'Stop unconfirmed', tone: 'warning', mark: 'unsure', rank: 3, meaning: 'Orca could not confirm that this worker stopped. It may still be running.' },
+  abandoned: { label: 'Abandoned', tone: 'warning', mark: 'halted', rank: 3, meaning: 'The task was taken away from this worker without confirming that it stopped. It may still be running.' },
+  succeeded: DONE,
+  completed: DONE,
+  stopped: { label: 'Stopped', tone: 'neutral', mark: 'halted', rank: 5, meaning: 'The worker was stopped before it reported a result.' },
+  unsupervised: { label: 'Not tracked', tone: 'neutral', mark: 'none', rank: 6, meaning: 'The task was handed to an agent Orca does not supervise, so Orca has no result for it.' }
+}
+
+/** Every state OrcaCompass gives a route. It is read only when Orca gave the worker no state. */
+const ROUTE_STATE: Record<string, WorkerStatus> = {
+  pending: { label: 'Waiting', tone: 'neutral', mark: 'waiting', rank: 1, meaning: 'OrcaCompass reserved quota for this route and is waiting for its worker to start.' },
+  running: { ...RUNNING, meaning: 'OrcaCompass counts this worker as running. Orca gave no state for it.' },
+  // OrcaCompass closes a route as completed when the worker is gone too, so this is not a success.
+  completed: { label: 'Ended', tone: 'neutral', mark: 'none', rank: 5, meaning: 'OrcaCompass closed this route as finished. Orca gave no result for the worker, so whether it succeeded is not known.' },
+  cancelled_after_consumption: { label: 'Not finished', tone: 'neutral', mark: 'halted', rank: 5, meaning: 'OrcaCompass recorded that the worker ended without reporting success, or that its launch was never confirmed.' },
+  failed_before_launch: { label: 'Not launched', tone: 'neutral', mark: 'halted', rank: 5, meaning: 'The route was given up before a worker started.' },
+  released: { label: 'Released', tone: 'neutral', mark: 'none', rank: 6, meaning: 'The quota reserved for this route was given back after the worker ended. OrcaCompass no longer records how it ended.' }
+}
+
+/** How a worker stands: Orca's own state first, else the state of its route. */
+export function workerStatus(entry: Pick<WorkerEntry, 'outcome' | 'route'>): WorkerStatus {
+  const known = entry.outcome ? ORCA_STATE[entry.outcome] : entry.route?.state ? ROUTE_STATE[entry.route.state] : undefined
+  if (known) return known
   const state = entry.outcome ?? entry.route?.state ?? null
-  if (!state) return 'Unknown'
-  const words = state.replace(/[_-]+/g, ' ').trim()
-  return WORKER_OUTCOME[state] ?? (words ? words.charAt(0).toUpperCase() + words.slice(1) : 'Unknown')
-}
-
-export function workerTone(entry: Pick<WorkerEntry, 'outcome' | 'route'>): Tone {
-  const label = workerOutcome(entry)
-  return label === 'Done' ? 'success' : label === 'Failed' || label === 'Not launched' ? 'danger' : label === 'Running' ? 'accent' : 'neutral'
+  const words = state?.replace(/[_-]+/g, ' ').trim()
+  if (!words) return { label: 'Unknown', tone: 'neutral', mark: 'unsure', rank: 6, meaning: entry.route ? 'Neither Orca nor OrcaCompass gave a state for this worker.' : 'Orca gave no state for this worker.' }
+  // A state this panel has no words for is shown as it was reported, never guessed into another.
+  return { label: words.charAt(0).toUpperCase() + words.slice(1), tone: 'neutral', mark: 'unsure', rank: 6, meaning: `${entry.outcome ? 'Orca' : 'OrcaCompass'} reports this state. This panel has no description for it.` }
 }
 
 export function yesNo(value: boolean | null | undefined): string {

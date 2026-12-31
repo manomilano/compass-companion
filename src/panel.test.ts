@@ -35,7 +35,8 @@ import {
 } from './fixtures/views.ts'
 import { STATUS_INTERVAL } from './frame/app.ts'
 import { patch } from './frame/dom.ts'
-import { beyondTitle } from './frame/views/history.ts'
+import { workerStatus } from './frame/format.ts'
+import { beyondTitle, statusCounts } from './frame/views/history.ts'
 import { fixRequest } from './frame/views/install.ts'
 import { textOf, walk, type VNode } from './frame/vnode.ts'
 import type { InstallState } from './shared/types.ts'
@@ -44,6 +45,19 @@ const ROUTES = 'Route per tier'
 const WORKERS = 'Worker history'
 const MODELS = 'Models'
 const PICKS = 'What OrcaCompass would pick right now'
+
+/** The result written under a worker's task in the history, and the shape drawn beside it. */
+function resultOf(tree: VNode, key: string): { word: string; mark: string; tone: string } {
+  const row = walk(tree).find((node) => node.tag === 'tr' && node.props['data-row'] === key)!
+  const line = walk(row).find((node) => /\brow-status\b/.test(String(node.props.class)))!
+  const shape = walk(line).find((node) => /\bmark\b/.test(String(node.props.class)))!
+  assert.equal(shape.props['aria-hidden'], 'true')
+  return {
+    word: textOf(walk(line).find((node) => node.props.class === 'status-word')!),
+    mark: /mark-(\w+)/.exec(String(shape.props.class))![1]!,
+    tone: /tone-(\w+)/.exec(String(line.props.class))![1]!
+  }
+}
 const ok = <T>(value: T) => ({ ok: true as const, value })
 const MUTATING = ['install.check', 'install.plan', 'install.run', 'install.retry', 'install.cancel', 'settings.save']
 
@@ -302,10 +316,17 @@ test('Models: your own needs are a dry run too, shown as their own row', async (
 test('History: each worker says which project it came from and what it was asked', async () => {
   const panel = await open({ tab: 'history', requests: { 'compass.overview': ok(overview()), 'history.read': history(), 'history.detail': ok(workerDetail()) } })
   assert.deepEqual(panel.rows(WORKERS), ['dsp_sample0001', 'dsp_sample0002', 'dsp_sample0003'])
-  assert.deepEqual(panel.cells(WORKERS, 'dsp_sample0001').slice(0, 3), ['Add a sample export button', 'sample-project', 'Running'])
-  assert.deepEqual(panel.cells(WORKERS, 'dsp_sample0002').slice(0, 3), ['Review the sample parser', 'sample-library', 'Done'])
+  assert.ok(panel.cells(WORKERS, 'dsp_sample0001')[0]!.startsWith('Add a sample export button'))
+  assert.equal(panel.cells(WORKERS, 'dsp_sample0001')[1], 'sample-project')
+  assert.ok(panel.cells(WORKERS, 'dsp_sample0002')[0]!.startsWith('Review the sample parser'))
+  assert.equal(panel.cells(WORKERS, 'dsp_sample0002')[1], 'sample-library')
   // What Orca did not return stays Unknown: no request or origin is made up.
-  assert.deepEqual(panel.cells(WORKERS, 'dsp_sample0003').slice(0, 3), ['Unknown', 'Unknown', 'Failed'])
+  assert.ok(panel.cells(WORKERS, 'dsp_sample0003')[0]!.startsWith('Unknown'))
+  assert.equal(panel.cells(WORKERS, 'dsp_sample0003')[1], 'Unknown')
+  // Every row says how its worker stands, as a word with its own shape and colour.
+  assert.deepEqual(resultOf(panel.tree(), 'dsp_sample0001'), { word: 'Running', mark: 'live', tone: 'accent' })
+  assert.deepEqual(resultOf(panel.tree(), 'dsp_sample0002'), { word: 'Done', mark: 'done', tone: 'success' })
+  assert.deepEqual(resultOf(panel.tree(), 'dsp_sample0003'), { word: 'Failed', mark: 'failed', tone: 'danger' })
   assert.ok(panel.sees('3 newest workers'))
   // The status is read before the history, which joins the routes it reported.
   assert.ok(panel.names().indexOf('compass.overview') < panel.names().indexOf('history.read'))
@@ -327,6 +348,8 @@ test('History: each worker says which project it came from and what it was asked
   })
   assert.ok(walk(panel.tree()).some((node) => node.props.role === 'img' && node.props['aria-label'] === 'Economy cost, 1 of 4'))
   assert.ok(panel.sees('What the worker was asked'))
+  // The card repeats the result and says in a sentence what it means.
+  assert.ok(panel.sees('Orca started this worker and it has not reported a result yet.'))
   assert.ok(panel.sees('Synthetic task text: add an export button to the sample toolbar and cover it with a test.'))
   assert.ok(!panel.sees(/No record means/))
   assert.deepEqual(panel.inputs('history.detail'), [])
@@ -381,7 +404,77 @@ test('History: without Orca’s list the routes are shown alone, with the reason
     requests: { 'compass.overview': ok(overview()), 'history.read': history({ entries: [lone], more: false, note: 'Orca did not list its workers, so where each one came from is not shown. Synthetic reason.' }) }
   })
   assert.ok(panel.sees(/Orca did not list its workers/))
-  assert.deepEqual(panel.cells(WORKERS, 'route:reservation-1').slice(0, 3), ['Unknown', 'Unknown', 'Running'])
+  assert.equal(panel.cells(WORKERS, 'route:reservation-1')[1], 'Unknown')
+  assert.equal(resultOf(panel.tree(), 'route:reservation-1').word, 'Running')
+})
+
+test('History: every state Orca and OrcaCompass report has its own words', () => {
+  const orca = (outcome: string | null) => workerStatus({ outcome, route: null })
+  const route = (state: string | null) => workerStatus({ outcome: null, route: { ...workerEntry().route!, state } })
+  // Orca's worker states, as its own list names them.
+  const words = Object.fromEntries(['starting', 'ready', 'start_unknown', 'stopping', 'stop_unknown', 'succeeded', 'failed', 'stopped', 'abandoned', 'unsupervised'].map((state) => [state, orca(state).label]))
+  assert.deepEqual(words, {
+    starting: 'Starting', ready: 'Running', start_unknown: 'Start unconfirmed', stopping: 'Stopping', stop_unknown: 'Stop unconfirmed',
+    succeeded: 'Done', failed: 'Failed', stopped: 'Stopped', abandoned: 'Abandoned', unsupervised: 'Not tracked'
+  })
+  // OrcaCompass's route states, read only when Orca gave none.
+  const routed = Object.fromEntries(['pending', 'running', 'completed', 'cancelled_after_consumption', 'failed_before_launch', 'released'].map((state) => [state, route(state).label]))
+  assert.deepEqual(routed, { pending: 'Waiting', running: 'Running', completed: 'Ended', cancelled_after_consumption: 'Not finished', failed_before_launch: 'Not launched', released: 'Released' })
+
+  // The three a person looks for first never share a colour or a shape.
+  assert.deepEqual([orca('succeeded'), orca('failed'), orca('ready')].map((status) => [status.tone, status.mark]), [['success', 'done'], ['danger', 'failed'], ['accent', 'live']])
+  // Only a worker that reported success is green; a route that was merely closed is not.
+  assert.equal(route('completed').tone, 'neutral')
+  assert.match(route('completed').meaning, /whether it succeeded is not known/)
+  // A worker that may still be running is flagged, not filed with the finished ones.
+  for (const state of ['start_unknown', 'stop_unknown', 'abandoned']) assert.equal(orca(state).tone, 'warning')
+  // Every status explains itself in a sentence.
+  for (const status of [...Object.keys(words).map(orca), ...Object.keys(routed).map(route), orca(null), orca('brand_new_state')]) assert.match(status.meaning, /^[A-Z].{20,}\.$/)
+
+  // Orca's state wins over the route's, and a state without words is shown as reported.
+  assert.equal(workerStatus({ outcome: 'failed', route: { ...workerEntry().route!, state: 'running' } }).label, 'Failed')
+  assert.equal(orca('brand_new_state').label, 'Brand new state')
+  assert.equal(workerStatus({ outcome: 'brand_new_state', route: { ...workerEntry().route!, state: 'running' } }).label, 'Brand new state')
+  assert.equal(orca(null).label, 'Unknown')
+  assert.equal(route(null).label, 'Unknown')
+})
+
+test('History: the list can be narrowed to one result', async () => {
+  const panel = await open({ tab: 'history', requests: { 'compass.overview': ok(overview()), 'history.read': history(), 'history.detail': ok(workerDetail()) } })
+  // Work in flight comes first, then what went wrong, then what finished.
+  assert.deepEqual(statusCounts(history().entries).map((item) => [item.status.label, item.count]), [['Running', 1], ['Failed', 1], ['Done', 1]])
+  const pressed = () => walk(panel.tree()).filter((node) => node.tag === 'button' && node.props.class === 'chip' && node.props['aria-pressed'] === 'true').map((node) => node.props['aria-label'])
+  assert.deepEqual(pressed(), ['All, 3 workers'])
+
+  await panel.selectRows(WORKERS, ['dsp_sample0002'])
+  await panel.press('Failed, 1 worker')
+  assert.deepEqual(panel.rows(WORKERS), ['dsp_sample0003'])
+  assert.deepEqual(pressed(), ['Failed, 1 worker'])
+  assert.ok(panel.sees('1 of 3 newest workers'))
+  // The card of a row that is no longer listed closes with it.
+  assert.ok(!panel.sees('The worker reported that it finished the task.'))
+
+  // An open row that is still listed stays open.
+  await panel.selectRows(WORKERS, ['dsp_sample0003'])
+  await panel.press('Failed, 1 worker')
+  assert.deepEqual(panel.rows(WORKERS), ['dsp_sample0001', 'dsp_sample0002', 'dsp_sample0003'])
+  assert.ok(panel.sees(/could not finish the task/))
+  await panel.press('Done, 1 worker')
+  await panel.press('All, 3 workers')
+  assert.deepEqual(pressed(), ['All, 3 workers'])
+  assert.equal(panel.names().filter((name) => MUTATING.includes(name)).length, 0)
+})
+
+test('History: one kind of result needs no filter, and a filter nothing matches shows everything', async () => {
+  const done = history().entries.map((entry) => ({ ...entry, outcome: 'succeeded', route: null }))
+  const panel = await open({ tab: 'history', requests: { 'compass.overview': ok(overview()), 'history.read': history({ entries: done }) } })
+  assert.equal(panel.button(/^All, /), null)
+  assert.equal(resultOf(panel.tree(), 'dsp_sample0003').word, 'Done')
+
+  const mixed = await open({ tab: 'history', requests: { 'compass.overview': ok(overview()), 'history.read': history() } })
+  mixed.app.filterWorkers('Stopped')
+  await mixed.settle()
+  assert.deepEqual(mixed.rows(WORKERS), ['dsp_sample0001', 'dsp_sample0002', 'dsp_sample0003'])
 })
 
 test('History: an empty history says so', async () => {

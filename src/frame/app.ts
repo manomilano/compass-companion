@@ -26,6 +26,7 @@ import type {
   WorkerDetail,
   WorkerHistory
 } from '../shared/types.ts'
+import { workerStatus } from './format.ts'
 
 export const STATUS_INTERVAL = 5 * 60_000
 /** What the Models table is ordered by. `score` strongest first is OrcaCompass's own order. */
@@ -127,6 +128,8 @@ export interface State {
   historyError: Failure | null
   /** The row open in the worker history. */
   workerFocus: string | null
+  /** The one result the worker history is narrowed to, by its word; null shows every worker. */
+  workerFilter: string | null
   /** What Orca said each opened worker ran with, by row key. */
   workerDetails: Record<string, Result<WorkerDetail>>
 }
@@ -244,6 +247,7 @@ export class App {
       historyBusy: false,
       historyError: null,
       workerFocus: null,
+      workerFilter: null,
       workerDetails: {}
     }
   }
@@ -641,6 +645,14 @@ export class App {
   async loadWorkers(): Promise<void> {
     await this.loadOverview()
     await this.loadHistory()
+  }
+
+  /** Narrows the history to one result, or shows every worker again. The same result twice clears it. */
+  filterWorkers(label: string | null): void {
+    const next = label === this.state.workerFilter ? null : label
+    const open = this.state.history?.entries.find((entry) => entry.key === this.state.workerFocus)
+    // A card for a row that is no longer listed would have nothing above it to belong to.
+    this.set({ workerFilter: next, ...(open && next !== null && workerStatus(open).label !== next ? { workerFocus: null } : {}) })
   }
 
   /** Opens a row of the history. Orca is asked for the model only when no route on record names it. */

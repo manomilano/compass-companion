@@ -2,9 +2,9 @@
 // nothing here can start, stop or change a worker.
 import type { WorkerEntry } from '../../shared/types.ts'
 import type { App } from '../app.ts'
-import { workerOutcome, workerTone } from '../format.ts'
+import { workerStatus, type WorkerStatus } from '../format.ts'
 import { h, type VNode } from '../vnode.ts'
-import { badge, callout, costBars, failureNote, keyValues, muted, relative, sectionLabel, skeleton, table, unread } from './parts.ts'
+import { callout, costBars, failureNote, keyValues, muted, relative, sectionLabel, skeleton, table, unread } from './parts.ts'
 
 /** When a worker was routed if OrcaCompass still says, else when Orca created its task. */
 function happenedAt(entry: WorkerEntry): number | null {
@@ -31,8 +31,27 @@ export function beyondTitle(title: string | null, full: string | null): string |
   return stem(tail.trim()) ? `…${tail}` : null
 }
 
+/** The shape that goes with a status. The word beside it says the same, so it is hidden from readers. */
+function mark(status: WorkerStatus): VNode {
+  return h('span', { class: `mark mark-${status.mark} tone-${status.tone}`, 'aria-hidden': 'true' })
+}
+
+/** Every status in the list with how many workers have it, work in flight first. */
+export function statusCounts(entries: WorkerEntry[]): { status: WorkerStatus; count: number }[] {
+  const found = new Map<string, { status: WorkerStatus; count: number }>()
+  for (const entry of entries) {
+    const status = workerStatus(entry)
+    const seen = found.get(status.label)
+    if (seen) seen.count += 1
+    else found.set(status.label, { status, count: 1 })
+  }
+  // Sorting is stable: statuses of one rank keep the order they first appear in.
+  return [...found.values()].sort((a, b) => a.status.rank - b.status.rank)
+}
+
 function workerCard(app: App, entry: WorkerEntry): VNode {
   const route = entry.route
+  const status = workerStatus(entry)
   const asked = app.state.workerDetails[entry.key]
   const model = route?.model ?? (asked?.ok ? asked.value.model : null)
   const effort = route?.effort ?? (asked?.ok ? asked.value.effort : null)
@@ -44,7 +63,8 @@ function workerCard(app: App, entry: WorkerEntry): VNode {
   return h(
     'section',
     { class: 'card worker-detail' },
-    h('div', { class: 'between' }, h('h3', { class: 'card-title' }, entry.request ?? 'Unknown task'), badge(workerTone(entry), workerOutcome(entry))),
+    h('div', { class: 'between' }, h('h3', { class: 'card-title' }, entry.request ?? 'Unknown task'), h('span', { class: `badge badge-${status.tone} status` }, mark(status), status.label)),
+    h('p', { class: 'muted status-meaning' }, status.meaning),
     more ? [h('p', { class: 'kv-caption' }, more.startsWith('…') ? 'The task goes on' : 'What the worker was asked'), h('p', { class: 'quote' }, more)] : null,
     // Rows Orca gave no answer for are left out, so every row shown says something.
     keyValues(
@@ -71,7 +91,7 @@ function workerCard(app: App, entry: WorkerEntry): VNode {
 }
 
 export function historyTab(app: App): VNode {
-  const { history: data, historyBusy, overviewBusy, historyError, workerFocus, now } = app.state
+  const { history: data, historyBusy, overviewBusy, historyError, workerFocus, workerFilter, now } = app.state
   const loading = historyBusy || overviewBusy
 
   if (!data && !historyError) {
@@ -80,26 +100,43 @@ export function historyTab(app: App): VNode {
     return unread(null, 'The workers have not been read yet.', () => app.loadWorkers())
   }
 
-  const open = data?.entries.find((entry) => entry.key === workerFocus)
+  const counts = data ? statusCounts(data.entries) : []
+  // A filter for a status no worker has any more shows everything instead of an empty list.
+  const only = counts.some((item) => item.status.label === workerFilter) ? workerFilter : null
+  const shown = data ? data.entries.filter((entry) => only === null || workerStatus(entry).label === only) : []
+  const open = shown.find((entry) => entry.key === workerFocus)
+  const total = data ? `${data.entries.length}${data.more ? ' newest' : ''} ${data.entries.length === 1 ? 'worker' : 'workers'}` : 'Workers'
+  const chip = (label: string, count: number, value: string | null, status?: WorkerStatus): VNode =>
+    h(
+      'button',
+      { type: 'button', class: 'chip', 'aria-pressed': String(only === value), 'aria-label': `${label}, ${count} ${count === 1 ? 'worker' : 'workers'}`, title: status?.meaning, onclick: () => app.filterWorkers(value) },
+      status ? mark(status) : null,
+      label,
+      h('span', { class: 'count' }, String(count))
+    )
   return h(
     'div',
     { class: 'stack-lg' },
-    h('div', { class: 'between' }, sectionLabel(data ? `${data.entries.length}${data.more ? ' newest' : ''} ${data.entries.length === 1 ? 'worker' : 'workers'}` : 'Workers'), data ? muted(loading ? 'Refreshing…' : ['Read ', relative(data.fetchedAt, now)]) : null),
+    h('div', { class: 'between' }, sectionLabel(only === null ? total : `${shown.length} of ${total}`), data ? muted(loading ? 'Refreshing…' : ['Read ', relative(data.fetchedAt, now)]) : null),
     historyError ? failureNote(historyError) : null,
     data?.note ? callout('warning', null, h('p', null, data.note)) : null,
+    // One kind of result needs no filter: every row already says it.
+    data && counts.length > 1
+      ? h('div', { class: 'filters', role: 'group', 'aria-label': 'Show workers by result' }, chip('All', data.entries.length, null), counts.map((item) => chip(item.status.label, item.count, item.status.label, item.status)))
+      : null,
     data
       ? table({
           label: 'Worker history',
           columns: [
             { key: 'request', label: 'Task' },
-            { key: 'from', label: 'Project' },
-            // A narrow sidebar keeps its room for the request; the result is on the opened row.
-            { key: 'result', label: 'Result', class: 'wide' },
-            { key: 'when', label: 'When', class: 'wide' }
+            { key: 'from', label: 'Project' }
           ],
-          rows: data.entries.map((entry) => {
+          rows: shown.map((entry) => {
             const at = happenedAt(entry)
-            return { key: entry.key, cells: { request: h('span', { class: 'request-text' }, entry.request ?? 'Unknown'), from: h('strong', null, entry.from ?? 'Unknown'), result: workerOutcome(entry), when: at === null ? '—' : relative(at, now, true) } }
+            const status = workerStatus(entry)
+            // The result sits under the task at every width, as a shape, a word and a colour.
+            const result = h('span', { class: `row-status tone-${status.tone}`, title: status.meaning }, mark(status), h('span', { class: 'status-word' }, status.label), at === null ? null : h('span', { class: 'row-when' }, relative(at, now)))
+            return { key: entry.key, cells: { request: [h('span', { class: 'request-text' }, entry.request ?? 'Unknown'), result], from: h('strong', null, entry.from ?? 'Unknown') } }
           }),
           mode: 'single',
           selected: open ? [open.key] : [],
@@ -111,7 +148,7 @@ export function historyTab(app: App): VNode {
         ? skeleton('Asking Orca for its recent workers', 3)
         : null,
     open ? workerCard(app, open) : null,
-    data && data.entries.length > 0 && !open ? muted('Select a worker for details.') : null
+    shown.length > 0 && !open ? muted('Select a worker for details.') : null
   )
 }
 
