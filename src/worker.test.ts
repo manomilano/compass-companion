@@ -6,12 +6,15 @@ import { assert, mockHost, mountWorker, test, type TestWorker } from 'orca/testi
 import { createFakeSystem, exit, json, sampleRoute, sampleSetup, sampleStatus, skillText, untilAborted, type FakeSystem } from './fixtures/fake-system.ts'
 import type { OperationState } from './shared/types.ts'
 import { deactivate, PLUGIN_VERSION, wire } from './worker.ts'
+import { ORCA_COMMANDS } from './worker/orca.ts'
 
 const EXAMPLE = { id: 'example-agent', name: 'Example Agent' }
 const INSTALL_EXAMPLE = 'install --skill-only --global --yes --agent example-agent'
 const HANDLERS = [
   'compass.capabilities',
   'compass.overview',
+  'history.detail',
+  'history.read',
   'install.cancel',
   'install.check',
   'install.plan',
@@ -87,7 +90,7 @@ test('the worker registers exactly the handlers the panel’s contract names', (
   const orca = { panels: { handle: (name: string) => names.push(name) }, host: { call: async () => null } }
   wire(orca as never, fake.sys)
   assert.deepEqual([...names].sort(), HANDLERS)
-  assert.equal(names.length, 13)
+  assert.equal(names.length, 15)
   assert.match(PLUGIN_VERSION, /^\d+\.\d+\.\d+$/)
 })
 
@@ -170,6 +173,52 @@ test('nothing the worker answers carries the home folder or an address', async (
   assert.ok(seen.some((text) => text.includes(`synthetic text naming ${join('~', 'private-notes.txt')} and <email>`)))
   assert.ok(operation.results[0]!.detail.includes('<email>'))
   assert.deepEqual(fake.unscripted, [])
+})
+
+test('the history joins the last status with Orca’s workers, and answers with the home folder as ~', async () => {
+  const fake = createFakeSystem()
+  const bin = join(fake.home, 'synthetic-orca-bin')
+  fake.placeTool(bin, 'orca')
+  fake.addPathDir(bin)
+  const project = { id: 'ws-a', name: 'Sample project', path: homeProject(fake, 'sample-project'), hostId: null }
+  const envelope = (result: unknown) => json({ ok: true, result })
+  fake.on('cli', 'status --json', json(sampleStatus()))
+  fake.on(
+    'orca',
+    ORCA_COMMANDS.workers,
+    envelope({
+      workers: [{ dispatchId: 'dsp_sample0001', taskId: 'task_sample0001', runId: 'run_sample0001', workerState: 'running', projection: { host: { kind: 'local', id: 'local' }, workspace: { id: `sample-project-id::${project.path}` } } }],
+      scope: { source: 'all' }
+    })
+  )
+  fake.on('orca', ORCA_COMMANDS.runs, envelope({ runs: [{ id: 'run_sample0001', objective: 'Ship the sample export feature' }] }))
+  fake.on('orca', ORCA_COMMANDS.tasks('run_sample0001'), envelope({ tasks: [{ id: 'task_sample0001', task_title: 'Ask person@example.com about the sample export', spec: `Synthetic text naming ${join(fake.home, 'private-notes.txt')}` }] }))
+  const worker = await mounted(fake, project, [project])
+
+  // Before any status read there is no route to join, and none is made up.
+  const before = await worker.request('history.read')
+  assert.equal(before.entries[0]!.route, null)
+  assert.ok(!fake.lines().some((line) => line.startsWith('cli status')), 'the history itself never asks OrcaCompass')
+
+  await worker.request('compass.overview')
+  const after = await worker.request('history.read')
+  const entry = after.entries[0]!
+  assert.equal(entry.route?.id, 'sample-reservation-1')
+  assert.equal(entry.route?.costTier, 'economy')
+  assert.equal(entry.from, 'Sample project')
+  assert.equal(entry.run, 'Ship the sample export feature')
+  assert.equal(entry.request, 'Ask <email> about the sample export')
+  assert.ok(entry.location?.startsWith('~'))
+  assert.ok(!JSON.stringify(after).includes(fake.home))
+  assert.ok(!JSON.stringify(after).includes('person@example.com'))
+
+  const refused = await worker.request('history.detail', { dispatchId: 'dsp_sample0001 --stop' })
+  assert.ok(!refused.ok)
+  assert.equal(refused.error.code, 'invalid_input')
+  // Only listings were ever started on Orca's side.
+  assert.ok(fake.lines('orca').every((line) => /^orca orchestration (worker-list|run-list|task-list) /.test(line)))
+  assert.deepEqual(fake.unscripted, [])
+  assert.deepEqual(worker.refusals, [])
 })
 
 test('while an operation runs, settings are not saved and the installer is not asked again', async () => {

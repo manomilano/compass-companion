@@ -6,7 +6,7 @@ import { InstallTab } from './ui/install.tsx'
 import { OverviewTab } from './ui/overview.tsx'
 import { RoutingTab } from './ui/routing.tsx'
 import { SettingsTab } from './ui/settings.tsx'
-import { draft, keyOf, loadCapabilities, loadOverview, loadSettings, overviewData, switchWorkspace, tab, TAB_IDS, type TabId } from './ui/state.ts'
+import { draft, historyData, keyOf, loadCapabilities, loadHistory, loadOverview, loadRouting, loadSettings, overviewData, switchWorkspace, tab, TAB_IDS, type TabId } from './ui/state.ts'
 
 /** The saved tab, unless it names one this version no longer has. */
 function currentTab(): TabId {
@@ -18,7 +18,11 @@ function currentTab(): TabId {
 function openTab(next: TabId): void {
   set(tab, next)
   // Agents and Routing draw the same status answer, read once.
-  if ((next === 'overview' || next === 'routing') && read(overviewData) === null) void loadOverview()
+  if (next === 'overview' && read(overviewData) === null) void loadOverview()
+  if (next === 'routing') {
+    if (read(overviewData) === null) void loadRouting()
+    else if (read(historyData) === null) void loadHistory()
+  }
   if (next === 'settings' && read(draft) === null) void loadSettings()
 }
 
@@ -35,7 +39,8 @@ export function setup(ctx: PanelContext): void {
     })
   void loadCapabilities()
   const current = currentTab()
-  if (current === 'overview' || current === 'routing') void loadOverview()
+  if (current === 'overview') void loadOverview()
+  if (current === 'routing') void loadRouting()
   if (current === 'settings') void loadSettings()
 }
 

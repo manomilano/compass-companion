@@ -17,7 +17,25 @@ export interface WorkspaceHost {
   call(method: 'workspace.readContext' | 'workspace.list'): Promise<unknown>
 }
 
-const WSL_PATH = /^(?:\\\\wsl(?:\.localhost|\$)\\|\/\/wsl(?:\.localhost|\$)\/)/i
+export interface KnownWorkspace {
+  id: string
+  name: string
+  path: string
+}
+
+/** Every workspace Orca lists, for naming where a worker ran. Empty when Orca cannot say. */
+export async function knownWorkspaces(host: WorkspaceHost): Promise<KnownWorkspace[]> {
+  try {
+    const { workspaces } = (await host.call('workspace.list')) as WorkspaceList
+    return Array.isArray(workspaces)
+      ? workspaces.filter((item) => item && typeof item.id === 'string' && typeof item.name === 'string' && typeof item.path === 'string').map(({ id, name, path }) => ({ id, name, path }))
+      : []
+  } catch {
+    return []
+  }
+}
+
+const WSL_PATH =/^(?:\\\\wsl(?:\.localhost|\$)\\|\/\/wsl(?:\.localhost|\$)\/)/i
 
 export async function activeWorkspace(host: WorkspaceHost): Promise<ActiveWorkspace> {
   const none = (note: string): ActiveWorkspace => ({ info: { key: 'none', name: null, location: 'none', note }, path: null })

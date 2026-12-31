@@ -155,7 +155,7 @@ test('the overview carries counts, thresholds, evidence and warnings as reported
       banned: ['sample-family'],
       rejected: [],
       reservations: [
-        { id: 'r-1', state: 'active', live: true, agent: 'example-agent', model: 'sample-model', effort: 'low', createdAt: 3000 },
+        { id: 'r-1', state: 'active', live: true, agent: 'example-agent', model: 'sample-model', effort: 'low', tier: 'economy', dispatchId: 'dsp_sample0001', createdAt: 3000, startedAt: 3100, endedAt: 3900 },
         { id: 'r-2', reservedAt: 4000 },
         { id: 'r-3', at: 5000, live: 'yes' },
         { state: 'active' },
@@ -178,6 +178,15 @@ test('the overview carries counts, thresholds, evidence and warnings as reported
       ['r-1', 'active', true, 3000],
       ['r-2', null, null, 4000],
       ['r-3', null, null, 5000]
+    ]
+  )
+  // The worker's id, the cost tier of the route and its times are kept; absent ones are null.
+  assert.deepEqual(
+    view.reservations.map((item) => [item.costTier, item.dispatchId, item.startedAt, item.endedAt]),
+    [
+      ['economy', 'dsp_sample0001', 3100, 3900],
+      [null, null, null, null],
+      [null, null, null, null]
     ]
   )
   assert.deepEqual(view.update, { configuredMode: 'notify', automaticOn: false, latest: '1.5.0', lastCheckAt: 6000, lastError: null, source: 'last-recorded', available: true })

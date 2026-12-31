@@ -11,6 +11,7 @@ import {
   type Capabilities,
   type Failure,
   type Overview,
+  type ReservationView,
   type Result,
   type RoutePreview,
   type RoutePreviewRequest,
@@ -63,6 +64,8 @@ export class Compass {
   private capabilityCache: { key: string; value: Capabilities } | null = null
   /** The newest update facts seen from any command, so the Install tab can show them. */
   lastUpdate: UpdateInfo | null = null
+  /** The routed-worker records of the last status read, for the history to join with Orca's. */
+  lastReservations: ReservationView[] = []
   /** When this worker itself last asked the registry (its own clock), or null. */
   private checkedNowAt: number | null = null
 
@@ -166,6 +169,7 @@ export class Compass {
     // The mode in the status reflects this process's off switch; report the saved one instead.
     view.update = await this.mergeConfiguredMode(view.update, signal)
     this.lastUpdate = view.update
+    this.lastReservations = view.reservations
     return { ok: true, value: view }
   }
 

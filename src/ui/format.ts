@@ -1,5 +1,5 @@
 // Words for values. Status is always written out: colour alone never carries it.
-import type { ComponentStatus, Failure, StepOutcome } from '../shared/types.ts'
+import type { ComponentStatus, Failure, StepOutcome, WorkerEntry } from '../shared/types.ts'
 
 export type Tone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger'
 
@@ -79,6 +79,31 @@ export function shortReason(text: string | null | undefined, fallback = 'Unavail
 export function poolLabel(name: string): string {
   const words = name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim().toLowerCase()
   return words ? words.charAt(0).toUpperCase() + words.slice(1) : name
+}
+
+const WORKER_OUTCOME: Record<string, string> = {
+  succeeded: 'Done',
+  completed: 'Done',
+  failed: 'Failed',
+  stopped: 'Stopped',
+  running: 'Running',
+  pending: 'Waiting',
+  released: 'Released',
+  failed_before_launch: 'Not launched',
+  cancelled_after_consumption: 'Cancelled'
+}
+
+/** How a worker ended, in a word: Orca's own outcome first, else the state of its route. */
+export function workerOutcome(entry: Pick<WorkerEntry, 'outcome' | 'route'>): string {
+  const state = entry.outcome ?? entry.route?.state ?? null
+  if (!state) return 'Unknown'
+  const words = state.replace(/[_-]+/g, ' ').trim()
+  return WORKER_OUTCOME[state] ?? (words ? words.charAt(0).toUpperCase() + words.slice(1) : 'Unknown')
+}
+
+export function workerTone(entry: Pick<WorkerEntry, 'outcome' | 'route'>): Tone {
+  const label = workerOutcome(entry)
+  return label === 'Done' ? 'success' : label === 'Failed' || label === 'Not launched' ? 'danger' : label === 'Running' ? 'accent' : 'neutral'
 }
 
 export function yesNo(value: boolean | null | undefined): string {

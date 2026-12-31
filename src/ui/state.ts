@@ -19,7 +19,9 @@ import type {
   Scope,
   SettingsPreview,
   SettingsSnapshot,
-  Tier
+  Tier,
+  WorkerDetail,
+  WorkerHistory
 } from '../shared/types.ts'
 
 export const TAB_IDS = ['install', 'overview', 'settings', 'routing'] as const
@@ -66,6 +68,14 @@ export const needDemand = atom<Demand | 'default'>('default')
 
 /** The row open in the routing table: a tier, or `custom`. */
 export const routeFocus = atom<string | null>(null)
+export const historyData = atom<WorkerHistory | null>(null)
+export const historyBusy = atom<boolean>(false)
+export const historyError = atom<Failure | null>(null)
+/** The row open in the worker history. */
+export const workerFocus = atom<string | null>(null)
+/** What Orca said each opened worker ran with, by row key. */
+export const workerDetails = atom<Record<string, Result<WorkerDetail>>>({})
+
 /** The agent whose usage windows are open on the Agents tab. */
 export const agentFocus = atom<string | null>(null)
 
@@ -274,8 +284,17 @@ export async function loadCapabilities(): Promise<void> {
   }
 }
 
-export async function loadOverview(): Promise<void> {
-  if (read(overviewBusy)) return
+let overviewFlight: Promise<void> | null = null
+
+/** One status read at a time: a second caller waits for the one already on its way. */
+export function loadOverview(): Promise<void> {
+  overviewFlight ??= readOverview().finally(() => {
+    overviewFlight = null
+  })
+  return overviewFlight
+}
+
+async function readOverview(): Promise<void> {
   set(overviewBusy, true)
   set(overviewError, null)
   try {
@@ -287,6 +306,36 @@ export async function loadOverview(): Promise<void> {
   } finally {
     set(overviewBusy, false)
   }
+}
+
+export async function loadHistory(): Promise<void> {
+  if (read(historyBusy)) return
+  set(historyBusy, true)
+  set(historyError, null)
+  try {
+    const answer = await plugin.request('history.read', undefined, { timeoutMs: 90_000 })
+    set(historyData, answer)
+    if (!answer.entries.some((entry) => entry.key === read(workerFocus))) set(workerFocus, null)
+  } catch (error) {
+    set(historyError, failure(error))
+  } finally {
+    set(historyBusy, false)
+  }
+}
+
+/** The Routing tab: the status first, because the history joins the routes it reports. */
+export async function loadRouting(): Promise<void> {
+  await loadOverview()
+  await loadHistory()
+}
+
+/** Opens a row of the history. Orca is asked for the model only when no route on record names it. */
+export function focusWorker(key: string | null): void {
+  set(workerFocus, key)
+  const entry = key === null ? undefined : read(historyData)?.entries.find((item) => item.key === key)
+  if (!entry || !entry.dispatchId || entry.route?.model || read(workerDetails)[entry.key]) return
+  const store = (answer: Result<WorkerDetail>) => update(workerDetails, (current) => ({ ...current, [entry.key]: answer }))
+  void plugin.request('history.detail', { dispatchId: entry.dispatchId }, { timeoutMs: 30_000 }).then(store, (error: unknown) => store({ ok: false, error: failure(error) }))
 }
 
 function adopt(next: SettingsSnapshot): void {

@@ -24,8 +24,10 @@ shows a command to run yourself, *none* = not in the panel and left untouched.
 | Route preview by custom needs | action (Routing › Custom needs) | `orcacompass route --need coding=…,agentic=…,reasoning=… [--demand <d>] --dry-run --json` | `route --need` | `src/worker/compass.test.ts` |
 | What each tier routes to now | read (Routing, a table) | from `status --json` |
 | Why a tier routes there, and what is next in line | action (Routing, select a row) | `orcacompass route --tier <tier> --dry-run --json` | `--dry-run` | `src/worker/compass.test.ts`, `src/panel.test.tsx` |
-| Reservations held now | read (Routing › Reservations) | from `status --json` | `status --json` | `src/panel.test.tsx` |
-| Decision history and statistics | none: not recorded by any release | — | upstream change | `src/panel.test.tsx` (says so) |
+| Routes held now and ended in the last hour | read (Routing › Worker history, joined by worker id) | from `status --json` | `status --json` | `src/worker/model.test.ts`, `src/worker/orca.test.ts` |
+| Worker history: the request and where it came from | read (Routing › Worker history) | `orca orchestration worker-list --limit 40 --full --json`, `run-list --limit 100 --json`, `task-list --run <id> --full --json` | Orca's command line | `src/worker/orca.test.ts`, `src/worker.test.ts`, `src/panel.test.tsx` |
+| What a past worker ran with | action (Worker history, select a row without a route) | `orca orchestration worker-show --dispatch <id> --json` | Orca's command line | `src/worker/orca.test.ts`, `src/panel.test.tsx` |
+| The tier asked for, reasons and statistics of past routes | none: not recorded by any release | — | upstream change | `src/panel.test.tsx` (says "No OrcaCompass route on record") |
 | A live route (launching a worker) | none, by design | — | — | `src/worker/compass.test.ts` (never built) |
 | Unattended CLI updates | copy | `orcacompass auto-update enable` (shown, never run) | — | `src/panel.test.tsx` |
 | `refresh`, `verify`, `explain`, `rejected` clean-up | none | — | — | — |

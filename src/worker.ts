@@ -4,10 +4,11 @@ import type { OrcaWorkerApi } from 'orca/worker'
 import './protocol.ts'
 import { Compass } from './worker/compass.ts'
 import { Operations } from './worker/ops.ts'
+import { OrcaWorkers } from './worker/orca.ts'
 import { createRedactor, redactDeep } from './worker/redact.ts'
 import { InstallReader } from './worker/state.ts'
 import { realSystem, type System } from './worker/system.ts'
-import { activeWorkspace, type WorkspaceHost } from './worker/workspace.ts'
+import { activeWorkspace, knownWorkspaces, type WorkspaceHost } from './worker/workspace.ts'
 
 export const PLUGIN_VERSION = '0.1.0'
 
@@ -20,6 +21,7 @@ export function wire(orca: OrcaWorkerApi, sys: System): void {
   const reader = new InstallReader(sys, compass, redact, PLUGIN_VERSION)
   const workspace = () => activeWorkspace(orca.host as unknown as WorkspaceHost)
   const operations = new Operations(sys, compass, reader, redact, workspace)
+  const workers = new OrcaWorkers(sys, redact, () => knownWorkspaces(orca.host as unknown as WorkspaceHost))
   const clean = <T>(value: T): T => redactDeep(value, redact)
   stop = () => operations.shutdown()
 
@@ -44,6 +46,8 @@ export function wire(orca: OrcaWorkerApi, sys: System): void {
     return clean(await compass.saveSettings(input.draft, input.fingerprint, signal))
   })
   orca.panels.handle('route.preview', async (input, { signal }) => clean(await compass.routePreview(input, signal)))
+  orca.panels.handle('history.read', async (_input, { signal }) => clean(await workers.history(compass.lastReservations, signal)))
+  orca.panels.handle('history.detail', async (input, { signal }) => clean(await workers.detail(input?.dispatchId, signal)))
 }
 
 export default function activate(orca: OrcaWorkerApi): void {

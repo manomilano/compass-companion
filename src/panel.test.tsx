@@ -11,6 +11,7 @@ import {
   GLOBAL_COPY_KEY,
   globalCopy,
   healthyInstall,
+  history,
   noNodeInstall,
   overview,
   partlyFailedOperation,
@@ -24,6 +25,8 @@ import {
   staleProjectInstall,
   TWO_STEPS,
   updateInfo,
+  workerDetail,
+  workerEntry,
   WORKSPACE_A,
   WORKSPACE_B
 } from './fixtures/views.ts'
@@ -247,10 +250,66 @@ test('Routing: a table per tier, and a row only ever asks for a dry-run preview'
   assert.ok(sees(panel, 'Would route'))
   assert.ok(panel.find({ type: 'Table', label: 'Next in line' }))
 
-  await panel.toggle({ type: 'Collapsible', label: 'Reservations (2)' })
-  assert.ok(sees(panel, /Past decisions are not recorded by OrcaCompass yet/))
-  assert.deepEqual([...new Set(names())].sort(), ['compass.capabilities', 'compass.overview', 'install.state', 'route.preview'])
+  assert.deepEqual([...new Set(names())].sort(), ['compass.capabilities', 'compass.overview', 'history.read', 'install.state', 'route.preview'])
+  // The status is read before the history, which joins the routes it reported.
+  assert.ok(names().indexOf('compass.overview') < names().indexOf('history.read'))
   clean(panel)
+  await panel.unmount()
+})
+
+test('Routing: the history says where each worker came from and what it was asked', async () => {
+  const { panel, names, inputs } = await open({
+    tab: 'routing',
+    requests: { 'compass.overview': ok(overview()), 'history.read': history(), 'history.detail': ok(workerDetail()) }
+  })
+  const workers = { type: 'Table', label: 'Worker history' }
+  assert.deepEqual(panel.rowsOf(workers), ['dsp_sample0001', 'dsp_sample0002', 'dsp_sample0003'])
+  const tree = JSON.stringify(panel.tree())
+  assert.match(tree, /"request":"Add a sample export button","from":"sample-project","result":"Running"/)
+  assert.match(tree, /"request":"Review the sample parser","from":"sample-library","result":"Done"/)
+  // What Orca did not return stays Unknown: no request or origin is made up.
+  assert.match(tree, /"request":"Unknown","from":"Unknown","result":"Failed"/)
+  assert.ok(sees(panel, /These are the newest 3; Orca has older ones/))
+
+  // A row with a route on record shows it without asking Orca again.
+  await panel.selectRows(workers, ['dsp_sample0001'])
+  assert.ok(sees(panel, /Routed by OrcaCompass/))
+  assert.match(JSON.stringify(panel.tree()), /example-agent · sample-model-1 · low effort/)
+  assert.deepEqual(inputs('history.detail'), [])
+
+  // A row without one asks Orca what it ran with, once, by its id only.
+  await panel.selectRows(workers, ['dsp_sample0002'])
+  assert.deepEqual(inputs('history.detail'), [{ dispatchId: 'dsp_sample0002' }])
+  assert.ok(sees(panel, /No OrcaCompass route on record/))
+  assert.match(JSON.stringify(panel.tree()), /sample-model-2 · mid effort/)
+  assert.match(JSON.stringify(panel.tree()), /Harden the sample library/)
+  await panel.selectRows(workers, ['dsp_sample0001'])
+  await panel.selectRows(workers, ['dsp_sample0002'])
+  assert.equal(inputs('history.detail').length, 1)
+
+  await panel.selectRows(workers, ['dsp_sample0003'])
+  assert.ok(sees(panel, /Orca did not return this worker’s task/))
+  assert.equal(names().filter((name) => MUTATING.includes(name)).length, 0)
+  clean(panel)
+  await panel.unmount()
+})
+
+test('Routing: without Orca’s list the routes are shown alone, with the reason', async () => {
+  const lone = workerEntry({ key: 'route:reservation-1', request: null, requestDetail: null, from: null, location: null, run: null, outcome: null, taskCreatedAt: null })
+  const { panel } = await open({
+    tab: 'routing',
+    requests: { 'compass.overview': ok(overview()), 'history.read': history({ entries: [lone], more: false, note: 'Orca did not list its workers, so where each one came from is not shown. Synthetic reason.' }) }
+  })
+  assert.ok(sees(panel, /Orca did not list its workers/))
+  assert.match(JSON.stringify(panel.tree()), /"request":"Unknown","from":"Unknown","result":"Running"/)
+  clean(panel)
+  await panel.unmount()
+})
+
+test('Routing: an empty history says so', async () => {
+  const { panel } = await open({ tab: 'routing', requests: { 'compass.overview': ok(overview()), 'history.read': history({ entries: [], more: false }) } })
+  assert.deepEqual(panel.rowsOf({ type: 'Table', label: 'Worker history' }), [])
+  assert.match(JSON.stringify(panel.tree()), /Orca has not launched a worker yet/)
   await panel.unmount()
 })
 

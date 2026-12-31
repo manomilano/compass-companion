@@ -7,6 +7,7 @@ import {
   cleanInstall,
   conflictInstall,
   healthyInstall,
+  history,
   noNodeInstall,
   overview,
   partlyFailedOperation,
@@ -18,6 +19,7 @@ import {
   staleCliInstall,
   staleProjectInstall,
   updateInfo,
+  workerDetail,
   WORKSPACE_A
 } from './fixtures/views.ts'
 import type { InstallState } from './shared/types.ts'
@@ -41,7 +43,9 @@ function scenario(install: InstallState, tab?: string): CheckScenario {
       'settings.read': ok(settingsSnapshot()),
       'settings.preview': ok(settingsPreview()),
       'settings.save': ok({ snapshot: settingsSnapshot(), notes: ['Routing preferences saved.'] }),
-      'route.preview': ok(routePreview('ok'))
+      'route.preview': ok(routePreview('ok')),
+      'history.read': history(),
+      'history.detail': ok(workerDetail())
     },
     ...(tab ? { persisted: { plugin: { tab } } } : {})
   }

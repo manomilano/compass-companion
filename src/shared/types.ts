@@ -208,6 +208,7 @@ export interface AgentView {
   } | null
 }
 
+/** OrcaCompass's own record of one routed worker. It keeps ended ones for about an hour. */
 export interface ReservationView {
   id: string
   state: string | null
@@ -215,7 +216,56 @@ export interface ReservationView {
   agent: string | null
   model: string | null
   effort: string | null
+  /** The cost tier of the route taken. The tier that was asked for is not recorded. */
+  costTier: string | null
+  /** Orca's id for the worker, once OrcaCompass knows it. */
+  dispatchId: string | null
   createdAt: number | null
+  startedAt: number | null
+  endedAt: number | null
+}
+
+/**
+ * One worker in the history: what Orca recorded about it (where it ran, what it was asked) and,
+ * when OrcaCompass still has it, the route it was given. Read live each time; nothing is stored.
+ */
+export interface WorkerEntry {
+  key: string
+  dispatchId: string | null
+  /** The title of the worker's task in Orca. */
+  request: string | null
+  /** The start of the task's own text. */
+  requestDetail: string | null
+  /** The name of the workspace the worker ran in. */
+  from: string | null
+  /** That workspace's folder, with the home folder shown as `~`. */
+  location: string | null
+  /** Set when the worker ran on another host. */
+  host: string | null
+  /** The objective of the Run the worker belongs to. */
+  run: string | null
+  /** Orca's word for how the worker ended, or that it is still running. */
+  outcome: string | null
+  /** When the worker's task was created. */
+  taskCreatedAt: number | null
+  taskEndedAt: number | null
+  route: ReservationView | null
+}
+
+export interface WorkerHistory {
+  entries: WorkerEntry[]
+  /** Why Orca's part is missing or partial, in words; null when Orca answered in full. */
+  note: string | null
+  /** Orca has older workers than the ones listed. */
+  more: boolean
+  fetchedAt: number
+}
+
+/** What Orca says one worker was launched with. */
+export interface WorkerDetail {
+  dispatchId: string
+  model: string | null
+  effort: string | null
 }
 
 export interface RouteOption {

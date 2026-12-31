@@ -1,10 +1,11 @@
 // P2 and P3: where each tier would go right now, as a table, with the dry run behind a row when
-// it is selected. Every request is a dry run; nothing here can launch a worker or hold quota.
-import { Badge, Box, Button, Callout, Collapsible, IconButton, read, Row, Select, set, Skeleton, Stack, Table, Text } from 'orca'
-import { DEMANDS, LEVELS, TIERS, type Demand, type Level, type Overview, type Result, type RouteOption, type RoutePreview } from '../shared/types.ts'
+// it is selected, and below it the workers Orca launched. Every routing request is a dry run and
+// the history is read-only; nothing here can launch a worker or hold quota.
+import { Badge, Box, Button, Callout, Collapsible, IconButton, KeyValue, read, RelativeTime, Row, Select, Separator, set, Skeleton, Stack, Table, Text } from 'orca'
+import { DEMANDS, LEVELS, TIERS, type Demand, type Level, type Result, type RouteOption, type RoutePreview, type WorkerEntry } from '../shared/types.ts'
 import { FailureNote } from './common.tsx'
-import { orUnknown, percent } from './format.ts'
-import { focusRoute, installState, loadOverview, needAgentic, needCoding, needDemand, needReasoning, overviewBusy, overviewData, overviewError, previewRoute, routeBusy, routeFocus, routes } from './state.ts'
+import { orUnknown, percent, workerOutcome, workerTone } from './format.ts'
+import { focusRoute, focusWorker, historyBusy, historyData, historyError, installState, loadRouting, needAgentic, needCoding, needDemand, needReasoning, overviewBusy, overviewData, overviewError, previewRoute, routeBusy, routeFocus, routes, workerDetails, workerFocus } from './state.ts'
 
 const LEVEL_OPTIONS = LEVELS.map((level) => ({ value: level, label: level }))
 const TITLE: Record<string, string> = { light: 'Light', daily: 'Daily', advanced: 'Advanced', frontier: 'Frontier', custom: 'Custom' }
@@ -135,28 +136,111 @@ function CustomNeeds({ busy }: { busy: boolean }) {
   )
 }
 
-function Reservations({ data }: { data: Overview }) {
-  const held = data.reservations
+/** When a worker was routed if OrcaCompass still says, else when Orca created its task. */
+function happenedAt(entry: WorkerEntry): number | null {
+  return entry.route?.startedAt ?? entry.route?.createdAt ?? entry.taskCreatedAt
+}
+
+function WorkerCard({ entry }: { entry: WorkerEntry }) {
+  const route = entry.route
+  const asked = read(workerDetails)[entry.key]
+  const model = route?.model ?? (asked?.ok ? asked.value.model : null)
+  const effort = route?.effort ?? (asked?.ok ? asked.value.effort : null)
+  const waiting = !route?.model && entry.dispatchId !== null && asked === undefined
+  const ran = [route?.agent, model, effort ? `${effort} effort` : null].filter(Boolean).join(' · ')
+  const at = happenedAt(entry)
+  const where = [entry.from, entry.host ? `on ${entry.host}` : null].filter(Boolean).join(' ')
   return (
-    <Collapsible title={`Reservations (${held.length})`}>
-      <Stack gap="sm">
-        <Text size="xs" muted>
-          Quota held for workers that are running now. Past decisions are not recorded by OrcaCompass yet, so there is no history to show.
+    <Box border padding="sm" radius="md" gap="sm">
+      <Row gap="xs" align="center" wrap>
+        <Text weight="semibold">{entry.request ?? 'Unknown request'}</Text>
+        <Badge tone={workerTone(entry)}>{workerOutcome(entry)}</Badge>
+      </Row>
+      {entry.requestDetail && entry.requestDetail !== entry.request ? (
+        <Text size="sm" muted>
+          {entry.requestDetail}
         </Text>
-        {held.length ? (
-          <Table
-            label="Reservations"
-            columns={[
-              { key: 'agent', label: 'Agent', minWidth: 'xs' },
-              { key: 'model', label: 'Model', minWidth: 'sm' },
-              { key: 'state', label: 'State', minWidth: 'xs' }
-            ]}
-            rows={held.map((item) => ({ key: item.id, cells: { agent: orUnknown(item.agent), model: orUnknown(item.model), state: `${orUnknown(item.state)}${item.live === false ? ' (not counted)' : ''}` } }))}
-            maxHeight="md"
-          />
-        ) : null}
+      ) : null}
+      <KeyValue
+        label="Worker facts"
+        items={[
+          { label: 'From', value: where || 'Unknown' },
+          ...(entry.location ? [{ label: 'Folder', value: entry.location }] : []),
+          ...(entry.run ? [{ label: 'Run', value: entry.run }] : []),
+          { label: 'Ran with', value: waiting ? 'Asking Orca…' : ran || 'Unknown' },
+          ...(route?.costTier ? [{ label: 'Cost tier', value: route.costTier }] : [])
+        ]}
+      />
+      <Text size="xs" muted>
+        {route ? 'Routed by OrcaCompass' : 'No OrcaCompass route on record'}
+        {at !== null ? ' · ' : ''}
+        {at !== null ? <RelativeTime at={at} muted /> : null}
+        {route ? '' : '. It keeps one for about an hour after a worker ends, and only for workers it routed. The model is the one Orca recorded.'}
+      </Text>
+      {entry.request === null ? (
+        <Text size="xs" muted>
+          {entry.dispatchId ? 'Orca did not return this worker’s task, so its request is unknown.' : 'This route has no worker in Orca yet, so there is no request to show.'}
+        </Text>
+      ) : null}
+      {asked && !asked.ok ? <FailureNote error={asked.error} /> : null}
+    </Box>
+  )
+}
+
+function History() {
+  const data = read(historyData)
+  const busy = read(historyBusy)
+  const error = read(historyError)
+  const focus = read(workerFocus)
+  const open = data?.entries.find((entry) => entry.key === focus)
+  return (
+    <Stack gap="sm">
+      <Stack gap="xs">
+        <Text weight="semibold">Worker history</Text>
+        <Text size="xs" muted>
+          What each worker was asked and where it came from, newest first.
+        </Text>
       </Stack>
-    </Collapsible>
+      {error ? <FailureNote error={error} /> : null}
+      {data?.note ? (
+        <Callout tone="warning">
+          <Text>{data.note}</Text>
+        </Callout>
+      ) : null}
+      {data ? (
+        <Table
+          label="Worker history"
+          columns={[
+            { key: 'request', label: 'Request', minWidth: 'md' },
+            { key: 'from', label: 'From', width: 'sm' },
+            // A narrow sidebar keeps its room for the request; the result is on the opened row.
+            { key: 'result', label: 'Result', width: 'xs', hideBelow: 'md' },
+            { key: 'when', label: 'When', width: 'sm', hideBelow: 'md' }
+          ]}
+          rows={data.entries.map((entry) => {
+            const at = happenedAt(entry)
+            return {
+              key: entry.key,
+              cells: { request: entry.request ?? 'Unknown', from: entry.from ?? 'Unknown', result: workerOutcome(entry), when: at === null ? '—' : { type: 'relative' as const, at, format: 'short' as const } }
+            }
+          })}
+          selectionMode="single"
+          selected={open ? [open.key] : []}
+          onSelectionChange={({ keys }) => focusWorker(keys[0] ?? null)}
+          emptyText="Orca has not launched a worker yet."
+          maxHeight="sm"
+        />
+      ) : busy ? (
+        <Skeleton lines={3} label="Asking Orca for its recent workers" />
+      ) : null}
+      {open ? <WorkerCard entry={open} /> : null}
+      {data && data.entries.length > 0 ? (
+        <Text size="xs" muted>
+          {open ? '' : 'Select a worker to see its request in full and what it ran with. '}
+          {data.more ? `These are the newest ${data.entries.length}; Orca has older ones.` : ''}
+        </Text>
+      ) : null}
+    </Stack>
   )
 }
 
@@ -174,7 +258,7 @@ export function RoutingTab() {
       <Stack gap="sm">
         {error ? <FailureNote error={error} /> : <Text muted>{read(installState)?.cli.status === 'missing' ? 'Install OrcaCompass to see its routing.' : 'Routing has not been read yet.'}</Text>}
         <Row>
-          <Button icon="refresh" onPress={loadOverview}>
+          <Button icon="refresh" onPress={loadRouting}>
             {error ? 'Try again' : 'Load'}
           </Button>
         </Row>
@@ -196,7 +280,7 @@ export function RoutingTab() {
       <Stack gap="xs">
         <Row justify="between" align="center" gap="xs">
           <Text weight="semibold">Where each tier goes now</Text>
-          <IconButton icon="refresh" label="Refresh" size="sm" variant="ghost" disabled={loading} onPress={loadOverview} />
+          <IconButton icon="refresh" label="Refresh" size="sm" variant="ghost" disabled={loading || read(historyBusy)} onPress={loadRouting} />
         </Row>
         <Text size="xs" muted>
           A preview with your saved settings. Nothing is launched or reserved.
@@ -223,12 +307,11 @@ export function RoutingTab() {
           Select a tier to see why and what comes next.
         </Text>
       )}
-      <Stack gap="xs">
-        <Collapsible title="Custom needs">
-          <CustomNeeds busy={busy !== null} />
-        </Collapsible>
-        <Reservations data={data} />
-      </Stack>
+      <Collapsible title="Custom needs">
+        <CustomNeeds busy={busy !== null} />
+      </Collapsible>
+      <Separator />
+      <History />
     </Stack>
   )
 }

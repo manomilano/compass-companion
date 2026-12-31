@@ -2,7 +2,7 @@
 // and which records every plugin.request the panel sends, in order.
 import { mockHost, mount, type MockRequests, type TestPanel } from 'orca/testing'
 import * as panelModule from '../panel.tsx'
-import { capabilities, healthyInstall, WORKSPACE_A } from './views.ts'
+import { capabilities, healthyInstall, history, WORKSPACE_A } from './views.ts'
 
 export interface Sent {
   name: string
@@ -38,6 +38,7 @@ export async function open(options: { requests?: MockRequests; tab?: string; wor
   const answers: MockRequests = {
     'install.state': healthyInstall(options.workspaceId ?? WORKSPACE_A),
     'compass.capabilities': capabilities(),
+    'history.read': history(),
     ...options.requests
   }
   // Wrap every answer so the request is recorded before it is answered.

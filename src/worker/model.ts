@@ -140,7 +140,11 @@ function reservation(value: unknown): ReservationView | null {
     agent: str(r.agent),
     model: str(r.model),
     effort: str(r.effort),
-    createdAt: num(r.createdAt) ?? num(r.reservedAt) ?? num(r.at)
+    costTier: str(r.tier),
+    dispatchId: str(r.dispatchId),
+    createdAt: num(r.createdAt) ?? num(r.reservedAt) ?? num(r.at),
+    startedAt: num(r.startedAt),
+    endedAt: num(r.endedAt)
   }
 }
 

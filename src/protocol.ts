@@ -12,7 +12,9 @@ import type {
   RoutePreviewRequest,
   SettingsPreview,
   SettingsSnapshot,
-  UpdateInfo
+  UpdateInfo,
+  WorkerDetail,
+  WorkerHistory
 } from './shared/types.ts'
 
 declare module 'orca' {
@@ -34,5 +36,9 @@ declare module 'orca' {
     'settings.save': { input: { draft: SettingsDraft; fingerprint: string }; output: Result<{ snapshot: SettingsSnapshot; notes: string[] }> }
     /** Always a dry run: nothing is reserved and no worker is launched. */
     'route.preview': { input: RoutePreviewRequest; output: Result<RoutePreview> }
+    /** Orca's newest workers, joined with the routes of the last status read. Read-only. */
+    'history.read': { output: WorkerHistory }
+    /** The model one worker ran with, asked when its row is opened. */
+    'history.detail': { input: { dispatchId: string }; output: Result<WorkerDetail> }
   }
 }

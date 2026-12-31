@@ -9,7 +9,7 @@ import type { RunOptions, RunResult } from '../worker/exec.ts'
 import type { System } from '../worker/system.ts'
 import type { ActiveWorkspace } from '../worker/workspace.ts'
 
-export type FakeTool = 'node' | 'npm' | 'npx' | 'cli' | 'other'
+export type FakeTool = 'node' | 'npm' | 'npx' | 'cli' | 'orca' | 'other'
 
 /** One process the code under test asked for. */
 export interface FakeCall {
@@ -217,7 +217,7 @@ export function createFakeSystem(options: FakeSystemOptions = {}): FakeSystem {
 
   const run = async (file: string, args: readonly string[], runOptions: RunOptions = {}): Promise<RunResult> => {
     const name = basename(file).toLowerCase().replace(/\.(exe|cmd)$/, '')
-    let tool: FakeTool = name === 'node' || name === 'npm' || name === 'npx' ? name : name === SKILL ? 'cli' : 'other'
+    let tool: FakeTool = name === 'node' || name === 'npm' || name === 'npx' || name === 'orca' ? name : name === SKILL ? 'cli' : 'other'
     let rest = [...args]
     let pkg: string | null = tool === 'cli' ? join(dirname(file), 'node_modules', SKILL) : null
     if (tool === 'node' && rest[0] && /[\\/]dist[\\/]cli\.js$/.test(rest[0])) {
@@ -326,7 +326,7 @@ export function sampleStatus(): Record<string, unknown> {
     tiers: {
       daily: { status: 'ok', pick: { agent: 'example-agent', model: 'sample-model-1', effort: 'low', tier: 'economy', quota: { score: 61.5, prospective: 4 } }, alternatives: [{ agent: 'sample-coder', model: 'sample-model-2', blocked: false }] }
     },
-    reservations: [{ id: 'sample-reservation-1', state: 'active', live: true, agent: 'example-agent', model: 'sample-model-1', effort: 'low', createdAt: AT }],
+    reservations: [{ id: 'sample-reservation-1', state: 'running', live: true, agent: 'example-agent', model: 'sample-model-1', effort: 'low', tier: 'economy', dispatchId: 'dsp_sample0001', createdAt: AT, startedAt: AT + 1000 }],
     banned: [],
     rejected: [],
     // The status reflects this process's off switch; the saved mode comes from update-mode.

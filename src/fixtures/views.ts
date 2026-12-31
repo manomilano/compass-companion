@@ -10,6 +10,7 @@ import type {
   Plan,
   PlanStep,
   PoolView,
+  ReservationView,
   RouteOption,
   RoutePreview,
   SettingsPreview,
@@ -17,7 +18,10 @@ import type {
   SkillCopy,
   StepOutcome,
   TierPick,
-  UpdateInfo
+  UpdateInfo,
+  WorkerDetail,
+  WorkerEntry,
+  WorkerHistory
 } from '../shared/types.ts'
 
 /** A fixed instant (2026-01-01T00:00:00Z) so rendered trees do not depend on the clock. */
@@ -302,15 +306,68 @@ export function overview(): Overview {
       agent('sample-planner', { installed: null, enabledInOrca: null, models: null, usage: null })
     ],
     tiers: [tier('light'), tier('daily'), tier('advanced', { status: 'decide', pick: null }), tier('frontier', { status: 'none', pick: null })],
-    reservations: [
-      { id: 'reservation-1', state: 'active', live: true, agent: 'example-agent', model: 'sample-model-1', effort: 'low', createdAt: NOW - 600_000 },
-      { id: 'reservation-2', state: 'released', live: false, agent: 'sample-coder', model: 'sample-model-2', effort: null, createdAt: NOW - 900_000 }
-    ],
+    reservations: [reservation(), reservation({ id: 'reservation-2', state: 'released', live: false, agent: 'sample-coder', model: 'sample-model-2', effort: null, dispatchId: 'dsp_sample0009', createdAt: NOW - 900_000, startedAt: NOW - 890_000, endedAt: NOW - 700_000 })],
     banned: 0,
     rejected: 0,
     update: updateInfo(),
     warnings: []
   }
+}
+
+export function reservation(patch: Partial<ReservationView> = {}): ReservationView {
+  return { id: 'reservation-1', state: 'running', live: true, agent: 'example-agent', model: 'sample-model-1', effort: 'low', costTier: 'economy', dispatchId: 'dsp_sample0001', createdAt: NOW - 600_000, startedAt: NOW - 590_000, endedAt: null, ...patch }
+}
+
+export function workerEntry(patch: Partial<WorkerEntry> = {}): WorkerEntry {
+  return {
+    key: 'dsp_sample0001',
+    dispatchId: 'dsp_sample0001',
+    request: 'Add a sample export button',
+    requestDetail: 'Synthetic task text: add an export button to the sample toolbar and cover it with a test.',
+    from: 'sample-project',
+    location: '~/sample-code/sample-project',
+    host: null,
+    run: 'Ship the sample export feature',
+    outcome: 'running',
+    taskCreatedAt: NOW - 620_000,
+    taskEndedAt: null,
+    route: reservation(),
+    ...patch
+  }
+}
+
+/**
+ * Three workers: one running with a route on record, one finished long ago that only Orca still
+ * remembers, and one whose task Orca did not return.
+ */
+export function history(patch: Partial<WorkerHistory> = {}): WorkerHistory {
+  return {
+    entries: [
+      workerEntry(),
+      workerEntry({
+        key: 'dsp_sample0002',
+        dispatchId: 'dsp_sample0002',
+        request: 'Review the sample parser',
+        requestDetail: 'Synthetic task text: read the sample parser and list what could go wrong.',
+        from: 'sample-library',
+        location: '~/sample-code/sample-library',
+        run: 'Harden the sample library',
+        outcome: 'succeeded',
+        taskCreatedAt: NOW - 7_200_000,
+        taskEndedAt: NOW - 7_000_000,
+        route: null
+      }),
+      workerEntry({ key: 'dsp_sample0003', dispatchId: 'dsp_sample0003', request: null, requestDetail: null, from: null, location: null, run: null, outcome: 'failed', taskCreatedAt: null, taskEndedAt: null, route: null })
+    ],
+    note: null,
+    more: true,
+    fetchedAt: NOW,
+    ...patch
+  }
+}
+
+export function workerDetail(patch: Partial<WorkerDetail> = {}): WorkerDetail {
+  return { dispatchId: 'dsp_sample0002', model: 'sample-model-2', effort: 'mid', ...patch }
 }
 
 export function settingsSnapshot(patch: Partial<SettingsSnapshot> = {}): SettingsSnapshot {

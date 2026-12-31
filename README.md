@@ -20,7 +20,7 @@ OrcaCompass itself lives here:
 | --- | --- |
 | **Install** | One status line and a table of what is installed: the shared CLI and every Skill copy, with who uses it, its version and its state. Update, repair, install and check for updates, each behind a confirmation that names the agents, scope, target version and exact command. |
 | **Agents** | Which agents OrcaCompass routes to and how full each one is. Select an agent for its usage windows. Unknown usage is shown as *Unknown*, never as zero. |
-| **Routing** | A table of where each tier would go right now: agent, model and effort. Select a tier for the reasons, what is next in line and what was left out. Custom needs and current reservations sit below. Everything is a dry run. |
+| **Routing** | A table of where each tier would go right now: agent, model and effort. Select a tier for the reasons, what is next in line and what was left out. Custom needs sit below, and every preview is a dry run. Under it, **Worker history** lists the workers Orca launched, newest first: what each was asked and which workspace it came from. Select one for the task's text, its Run, the model it ran with and, when OrcaCompass still has it, the route it was given. |
 | **Settings** | The routing preferences OrcaCompass can change through its own commands. Edits form a draft; the unsaved changes are listed with Save and Discard, and Reset asks first. |
 
 ## What it never does
@@ -36,6 +36,8 @@ OrcaCompass itself lives here:
   keys this panel does not know.
 - It never runs a remote project's commands on your computer. For a workspace on another host
   it shows a command to copy and a manual recheck instead.
+- It never starts, stops or changes a worker. The history only reads Orca's own listings on this
+  computer, and nothing it reads is stored: it is asked again each time.
 - It collects no telemetry and sends no project data anywhere. Paths under your home folder are
   shortened to `~` before anything is displayed.
 
@@ -102,8 +104,13 @@ docs/coverage.md     which OrcaCompass option maps to which control, command and
 
 ## Known limits
 
-- **Decision history** is not available: no OrcaCompass release records routing decisions. The
-  Routing tab shows current reservations instead and says so.
+- **Worker history** comes from Orca's record of its workers (the request, the workspace, the
+  Run, the model), joined with OrcaCompass's own record of the route. OrcaCompass keeps that
+  record for about an hour after a worker ends, and only for workers it routed, so older rows
+  say "No OrcaCompass route on record". Which tier was asked for, and why a route won, is not
+  recorded by any OrcaCompass release; the panel does not reconstruct it.
+- The history lists the newest 40 workers and reads tasks for up to 8 Runs; a request Orca does
+  not return is shown as Unknown.
 - **Agent names per Skill copy** come from the Skill installer's inventory, which needs `npx`
   and may contact npm, so they load when you ask for them or start an update.
 - **Which copy an agent loads** when the same agent folder has the Skill in both the project and

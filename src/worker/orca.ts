@@ -1,0 +1,265 @@
+// Orca's own record of the workers it launched: the workspace each ran in and the task it was
+// given. Read-only: four fixed listing commands on this computer's Orca. Nothing here can start,
+// stop or change a worker, and nothing read here is stored: it is asked again each time.
+import { statSync } from 'node:fs'
+import { isAbsolute } from 'node:path'
+import type { Failure, ReservationView, Result, WorkerDetail, WorkerEntry, WorkerHistory } from '../shared/types.ts'
+import { findOnPath } from './discover.ts'
+import { displayCommand } from './exec.ts'
+import { list, num, rec, str } from './model.ts'
+import type { System } from './system.ts'
+import type { KnownWorkspace } from './workspace.ts'
+
+/** How many of Orca's newest workers the history lists. */
+export const HISTORY_ROWS = 40
+/** Tasks are read per Run; rows of Runs past this many keep an unknown request. */
+export const MAX_RUNS = 8
+const TITLE_CHARS = 160
+const DETAIL_CHARS = 280
+/** The only form of id ever passed on a command line. */
+const ID = /^[A-Za-z0-9_-]{4,64}$/
+/** Variables that point Orca's command line at another machine: this reader stays on this one. */
+const REMOTE_SELECTORS = new Set(['ORCA_ENVIRONMENT', 'ORCA_PAIRING_CODE'])
+
+export const ORCA_COMMANDS = {
+  workers: ['orchestration', 'worker-list', '--limit', String(HISTORY_ROWS), '--full', '--json'],
+  runs: ['orchestration', 'run-list', '--limit', '100', '--json'],
+  tasks: (runId: string) => ['orchestration', 'task-list', '--run', runId, '--full', '--json'],
+  worker: (dispatchId: string) => ['orchestration', 'worker-show', '--dispatch', dispatchId, '--json']
+} as const
+
+interface OrcaWorker {
+  dispatchId: string
+  taskId: string | null
+  runId: string | null
+  outcome: string | null
+  workspaceId: string | null
+  host: string | null
+}
+
+interface TaskFacts {
+  title: string | null
+  detail: string | null
+  createdAt: number | null
+  endedAt: number | null
+}
+
+function fail(code: Failure['code'], message: string, extra: Partial<Failure> = {}): { ok: false; error: Failure } {
+  return { ok: false, error: { code, message, ...extra } }
+}
+
+function isFile(path: string): boolean {
+  try {
+    return statSync(path).isFile()
+  } catch {
+    return false
+  }
+}
+
+/** One line of text, bounded; null when there is nothing to show. */
+function line(value: string | null, max: number): string | null {
+  const flat = value?.replace(/\s+/g, ' ').trim()
+  if (!flat) return null
+  return flat.length > max ? `${flat.slice(0, max - 1).trimEnd()}…` : flat
+}
+
+/** Orca writes times as ISO text, or as `YYYY-MM-DD HH:MM:SS` in UTC. */
+function time(value: unknown): number | null {
+  const text = str(value)
+  if (!text) return num(value)
+  const at = Date.parse(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(text) ? `${text.replace(' ', 'T')}Z` : text)
+  return Number.isFinite(at) ? at : null
+}
+
+function workerRow(value: unknown): OrcaWorker | null {
+  const r = rec(value)
+  const dispatchId = r ? str(r.dispatchId) : null
+  if (!r || !dispatchId || !ID.test(dispatchId)) return null
+  const projection = rec(r.projection)
+  const host = rec(projection?.host)
+  const hostKind = str(host?.kind) ?? str(r.host)
+  const runId = str(r.runId) ?? str(projection?.runId)
+  return {
+    dispatchId,
+    taskId: str(r.taskId) ?? str(projection?.taskId),
+    runId: runId && ID.test(runId) ? runId : null,
+    outcome: str(r.workerState) ?? str(r.state) ?? str(projection?.outcome),
+    workspaceId: str(rec(projection?.workspace)?.id) ?? str(r.workspace),
+    host: hostKind === null || hostKind === 'local' ? null : (str(host?.id) ?? hostKind)
+  }
+}
+
+function taskRow(value: unknown): [string, TaskFacts] | null {
+  const r = rec(value)
+  const id = r ? str(r.id) : null
+  if (!r || !id) return null
+  return [
+    id,
+    {
+      title: line(str(r.task_title) ?? str(r.title) ?? str(r.display_name), TITLE_CHARS),
+      detail: line(str(r.spec), DETAIL_CHARS),
+      createdAt: time(r.created_at),
+      endedAt: time(r.completed_at)
+    }
+  ]
+}
+
+function samePath(a: string, b: string): boolean {
+  const form = (path: string) => {
+    const slashed = path.replace(/\\/g, '/').replace(/\/+$/, '')
+    return /^[A-Za-z]:/.test(slashed) ? slashed.toLowerCase() : slashed
+  }
+  return form(a) === form(b)
+}
+
+/** A workspace id reads `<project id>::<folder>`; the name is Orca's own when it lists one. */
+function place(workspaceId: string | null, known: readonly KnownWorkspace[]): { from: string | null; location: string | null } {
+  if (!workspaceId) return { from: null, location: null }
+  const cut = workspaceId.indexOf('::')
+  const path = cut >= 0 ? workspaceId.slice(cut + 2) : null
+  const match = known.find((item) => item.id === workspaceId) ?? (path ? known.find((item) => samePath(item.path, path)) : undefined)
+  const folder = path ? (path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? null) : null
+  return { from: line(match?.name ?? folder, 80), location: path }
+}
+
+function routedOnly(route: ReservationView): WorkerEntry {
+  return {
+    key: `route:${route.id}`,
+    dispatchId: route.dispatchId,
+    request: null,
+    requestDetail: null,
+    from: null,
+    location: null,
+    host: null,
+    run: null,
+    outcome: null,
+    taskCreatedAt: null,
+    taskEndedAt: null,
+    route
+  }
+}
+
+export class OrcaWorkers {
+  private readonly sys: System
+  private readonly redact: (text: string) => string
+  private readonly workspaces: () => Promise<KnownWorkspace[]>
+
+  constructor(sys: System, redact: (text: string) => string, workspaces: () => Promise<KnownWorkspace[]>) {
+    this.sys = sys
+    this.redact = redact
+    this.workspaces = workspaces
+  }
+
+  /** The command line of the Orca this worker runs inside, else the first one on the search path. */
+  private executable(): string | null {
+    const named = this.sys.env.ORCA_CLI_COMMAND
+    if (named && isAbsolute(named) && isFile(named)) return named
+    return findOnPath('orca', this.sys)[0] ?? null
+  }
+
+  /** Runs one listing command and returns the `result` of Orca's answer. */
+  private async read(args: readonly string[], signal?: AbortSignal): Promise<Result<Record<string, unknown>>> {
+    const command = displayCommand('orca', args)
+    const file = this.executable()
+    if (!file) return fail('unsupported', 'Orca’s command line was not found.', { command })
+    const env = Object.fromEntries(Object.entries(this.sys.env).filter(([key]) => !REMOTE_SELECTORS.has(key.toUpperCase())))
+    const result = await this.sys.run(file, [...args], { env, cwd: this.sys.home, signal, timeoutMs: 20_000 })
+    if (result.cancelled) return fail('cancelled', 'Cancelled.', { command })
+    if (result.timedOut) return fail('timeout', `${command} did not finish in time.`, { command })
+    if (result.truncated) return fail('too_large', `${command} printed more than this panel reads.`, { command })
+    if (result.error) return fail('spawn_failed', `Could not start Orca’s command line: ${this.redact(result.error)}`, { command })
+    let document: Record<string, unknown> | null = null
+    try {
+      document = rec(JSON.parse(result.stdout))
+    } catch {
+      document = null
+    }
+    if (result.code !== 0) {
+      const said = line(str(rec(document?.error)?.message), 200)
+      return fail('exit_nonzero', said ? this.redact(said) : `${command} exited with code ${result.code}.`, { command, exitCode: result.code })
+    }
+    const value = rec(document?.result)
+    if (document?.ok !== true || !value) return fail('invalid_json', `Orca answered ${command} with an unexpected document.`, { command })
+    return { ok: true, value }
+  }
+
+  /**
+   * The newest workers Orca launched, each with OrcaCompass's record when it still has one.
+   * Never fails: without Orca's part, OrcaCompass's records are listed alone with the reason.
+   */
+  async history(records: readonly ReservationView[], signal?: AbortSignal): Promise<WorkerHistory> {
+    const fetchedAt = this.sys.now()
+    const newestFirst = (items: ReservationView[]) => items.sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0)).map(routedOnly)
+    const listed = await this.read(ORCA_COMMANDS.workers, signal)
+    if (!listed.ok) {
+      return { entries: newestFirst([...records]), note: `Orca did not list its workers, so where each one came from is not shown. ${listed.error.message}`, more: false, fetchedAt }
+    }
+    const rows = list(listed.value.workers)
+      .map(workerRow)
+      .filter((item): item is OrcaWorker => item !== null)
+      .slice(0, HISTORY_ROWS)
+    const runIds = [...new Set(rows.map((row) => row.runId).filter((id): id is string => id !== null))].slice(0, MAX_RUNS)
+    const [runs, known, ...taskLists] = await Promise.all([this.read(ORCA_COMMANDS.runs, signal), this.workspaces(), ...runIds.map((id) => this.read(ORCA_COMMANDS.tasks(id), signal))])
+
+    const objectives = new Map<string, string | null>()
+    if (runs.ok) {
+      for (const item of list(runs.value.runs)) {
+        const id = str(rec(item)?.id)
+        if (id) objectives.set(id, line(str(rec(item)?.objective), TITLE_CHARS))
+      }
+    }
+    const tasks = new Map<string, TaskFacts>()
+    let unread = 0
+    for (const answer of taskLists) {
+      if (!answer.ok) {
+        unread += 1
+        continue
+      }
+      for (const item of list(answer.value.tasks)) {
+        const parsed = taskRow(item)
+        if (parsed) tasks.set(parsed[0], parsed[1])
+      }
+    }
+
+    const routes = new Map<string, ReservationView>()
+    for (const record of records) if (record.dispatchId) routes.set(record.dispatchId, record)
+    const seen = new Set<string>()
+    const entries: WorkerEntry[] = rows.map((row) => {
+      seen.add(row.dispatchId)
+      const task = row.taskId ? tasks.get(row.taskId) : undefined
+      return {
+        key: row.dispatchId,
+        dispatchId: row.dispatchId,
+        request: task?.title ?? null,
+        requestDetail: task?.detail ?? null,
+        ...place(row.workspaceId, known),
+        host: row.host,
+        run: row.runId ? (objectives.get(row.runId) ?? null) : null,
+        outcome: row.outcome,
+        taskCreatedAt: task?.createdAt ?? null,
+        taskEndedAt: task?.endedAt ?? null,
+        route: routes.get(row.dispatchId) ?? null
+      }
+    })
+    // Routed workers Orca did not list: not launched yet, or older than the rows read.
+    const unlisted = newestFirst(records.filter((record) => !record.dispatchId || !seen.has(record.dispatchId)))
+
+    const notes: string[] = []
+    if (unread > 0) notes.push(`Orca did not return the tasks of ${unread === 1 ? 'one Run' : `${unread} Runs`}, so those requests are not shown.`)
+    const scope = str(rec(listed.value.scope)?.source)
+    if (scope !== null && scope !== 'all') notes.push('Orca listed the workers of one Run only.')
+    const more = rec(listed.value.page)?.hasMore === true || (listed.value.nextCursor !== undefined && listed.value.nextCursor !== null)
+    return { entries: [...unlisted, ...entries], note: notes.length ? notes.join(' ') : null, more, fetchedAt }
+  }
+
+  /** The model and effort Orca says one worker ran with. Asked only for a row the person opened. */
+  async detail(dispatchId: string, signal?: AbortSignal): Promise<Result<WorkerDetail>> {
+    if (typeof dispatchId !== 'string' || !ID.test(dispatchId)) return fail('invalid_input', 'That is not a worker id Orca uses.')
+    const shown = await this.read(ORCA_COMMANDS.worker(dispatchId), signal)
+    if (!shown.ok) return shown
+    const settings = rec(shown.value.settings)
+    const ran = rec(settings?.runtime)
+    const asked = rec(settings?.configured)
+    return { ok: true, value: { dispatchId, model: str(ran?.model) ?? str(asked?.model), effort: str(ran?.effort) ?? str(asked?.effort) } }
+  }
+}
