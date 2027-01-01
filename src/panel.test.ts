@@ -560,7 +560,7 @@ test('Workers: each worker says which project it came from and what it was asked
   assert.deepEqual(resultOf(panel.tree(), 'dsp_sample0001'), { word: 'In progress', mark: 'live', tone: 'accent' })
   assert.deepEqual(resultOf(panel.tree(), 'dsp_sample0002'), { word: 'Done', mark: 'done', tone: 'success' })
   assert.deepEqual(resultOf(panel.tree(), 'dsp_sample0003'), { word: 'Failed', mark: 'failed', tone: 'danger' })
-  assert.ok(panel.sees('3 newest workers'))
+  assert.ok(panel.sees('Latest 3 workers'))
   // The status is read before the history, which joins the routes it reported.
   assert.ok(panel.names().indexOf('compass.overview') < panel.names().indexOf('history.read'))
   assert.ok(!panel.sees('export-button'))
@@ -721,7 +721,7 @@ test('Workers: the list can be narrowed to one result', async () => {
   await panel.press('Failed, 1 worker')
   assert.deepEqual(panel.rows(WORKERS), ['dsp_sample0003'])
   assert.deepEqual(pressed(), ['Failed, 1 worker'])
-  assert.ok(panel.sees('1 of 3 newest workers'))
+  assert.ok(panel.sees('1 of the latest 3 workers'))
   // The card of a row that is no longer listed closes with it.
   assert.ok(!panel.sees('The worker reported that it finished the task.'))
 

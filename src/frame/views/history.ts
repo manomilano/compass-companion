@@ -104,7 +104,9 @@ export function historyTab(app: App): VNode {
   const only = counts.some((item) => item.status.label === workerFilter) ? workerFilter : null
   const shown = data ? data.entries.filter((entry) => only === null || workerStatus(entry).label === only) : []
   const open = shown.find((entry) => entry.key === workerFocus)
-  const total = data ? `${data.entries.length}${data.more ? ' newest' : ''} ${data.entries.length === 1 ? 'worker' : 'workers'}` : 'Workers'
+  // When Orca has more workers than the list holds, the heading says these are the latest ones.
+  const count = data ? `${data.entries.length} ${data.entries.length === 1 ? 'worker' : 'workers'}` : ''
+  const total = data ? (data.more ? `Latest ${count}` : count) : 'Workers'
   const chip = (label: string, count: number, value: string | null, status?: WorkerStatus): VNode =>
     h(
       'button',
@@ -116,7 +118,7 @@ export function historyTab(app: App): VNode {
   return h(
     'div',
     { class: 'stack-lg' },
-    h('div', { class: 'between' }, sectionLabel(only === null ? total : `${shown.length} of ${total}`), data ? muted(loading ? 'Refreshing…' : ['Read ', relative(data.fetchedAt, now)]) : null),
+    h('div', { class: 'between' }, sectionLabel(only === null ? total : `${shown.length} of ${data?.more ? `the latest ${count}` : count}`), data ? muted(loading ? 'Refreshing…' : ['Read ', relative(data.fetchedAt, now)]) : null),
     historyError ? failureNote(historyError) : null,
     data?.note ? callout('warning', null, h('p', null, data.note)) : null,
     // One kind of result needs no filter: every row already says it.
