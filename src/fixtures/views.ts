@@ -445,15 +445,23 @@ export function routePreview(kind: 'ok' | 'decide' | 'none' = 'ok', patch: Parti
     warnings: [],
     alternatives: [routeOption({ agent: 'sample-coder', model: 'sample-model-2', effort: 'mid', costTier: 'standard' })],
     skipped: [{ agent: 'sample-reviewer', model: null, reason: 'Synthetic reason: not signed in.' }],
-    scores: [{ axis: 'coding', score: 63.6, band: 'daily' }],
+    scores: [
+      { axis: 'coding', score: 63.6, band: 'daily', cut: 55 },
+      { axis: 'agentic', score: 58.2, band: 'daily', cut: 50 },
+      { axis: 'reasoning', score: 71, band: 'advanced', cut: 60 }
+    ],
+    how: 'automatic',
+    window: { name: 'weekly', windowMinutes: 10_080, prospective: 41.5 },
+    effort: 'low',
+    notes: [],
     options: [],
     evidenceSource: 'cache',
     unexpectedReservation: false
   }
   if (kind === 'decide') {
-    return { ...shared, status: 'decide', pick: null, costTier: null, options: [{ kind: 'wait', text: 'Synthetic option: wait for the sample quota to reset.' }], ...patch }
+    return { ...shared, status: 'decide', pick: null, costTier: null, how: null, window: null, effort: null, options: [{ kind: 'wait', text: 'Synthetic option: wait for the sample quota to reset.' }], ...patch }
   }
-  if (kind === 'none') return { ...shared, status: 'none', pick: null, costTier: null, alternatives: [], reasons: [], scores: [], ...patch }
+  if (kind === 'none') return { ...shared, status: 'none', pick: null, costTier: null, alternatives: [], reasons: [], scores: [], how: null, window: null, effort: null, ...patch }
   return { ...shared, ...patch }
 }
 

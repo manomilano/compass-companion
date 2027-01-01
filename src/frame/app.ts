@@ -823,6 +823,6 @@ export class App {
     } catch (error) {
       answer = { ok: false, error: failure(error) }
     }
-    this.set({ simulation: answer, simulated: request, simulating: false })
+    this.set({ simulation: answer, simulated: request, simulating: false, ...(answer.ok ? { now: this.atLeast(answer.value.previewedAt) } : {}) })
   }
 }

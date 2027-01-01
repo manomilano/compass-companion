@@ -398,10 +398,16 @@ test('a route preview is always marked as a preview and keeps what the CLI repor
     { agent: null, model: 'orphan-model', reason: null }
   ])
   assert.deepEqual(view.scores, [
-    { axis: 'coding', score: 60, band: 'daily' },
-    { axis: 'agentic', score: null, band: 'daily' },
-    { axis: 'reasoning', score: null, band: null }
+    { axis: 'coding', score: 60, band: 'daily', cut: null },
+    { axis: 'agentic', score: null, band: 'daily', cut: null },
+    { axis: 'reasoning', score: null, band: null, cut: null }
   ])
+  // Nothing says how it was chosen or which window ranked it: those stay unknown, and a reason
+  // with no row of its own is kept as a note.
+  assert.equal(view.how, null)
+  assert.equal(view.window, null)
+  assert.equal(view.effort, 'mid')
+  assert.deepEqual(view.notes, ['sample reason', 'second reason'])
   assert.deepEqual(view.options, [
     { kind: 'wait', text: 'sample wait reason' },
     { kind: 'use', text: 'second-agent · other-model · has quota' },
@@ -409,6 +415,61 @@ test('a route preview is always marked as a preview and keeps what the CLI repor
   ])
   assert.equal(view.evidenceSource, 'cache')
   assert.equal(view.unexpectedReservation, false)
+})
+
+test('a route preview says why in fields: the needed scores, the window it was ranked by, and how it was chosen', () => {
+  const answer = (reasons: string[], extra: Record<string, unknown> = {}) =>
+    routePreview(
+      {
+        status: 'ok',
+        tier: 'standard',
+        route: { agent: 'example-agent', model: 'sample-model', effort: null },
+        effort: { resolved: 'medium', applied: 'model-id' },
+        quota: {
+          binding: 'example-agent:abc:bucket:sample models',
+          prospective: 11,
+          buckets: [
+            { id: 'example-agent:abc:bucket:sample models 5h', pool: 'bucket:Sample Models 5h', windowMinutes: 300, prospective: 4 },
+            { id: 'example-agent:abc:bucket:sample models', pool: 'bucket:Sample Models', windowMinutes: 10_080, prospective: 11 },
+            'text'
+          ]
+        },
+        quality: { axes: { coding: { score: 75.5, band: 'advanced', cut: 72 }, agentic: { score: 81.6, cut: '70' } } },
+        reasons,
+        ...extra
+      },
+      'advanced',
+      1
+    )!
+  const automatic = answer([
+    'example-agent sample-model: Sample Models 7% reported + 1.5 pp for this worker = 11% prospective (available)',
+    'needs coding=mid agentic=mid reasoning=mid; eligible routes: 10 across all cost tiers',
+    'cost: standard ($3.00/M blended, maker price)',
+    'coding 75.5 measured, agentic 81.6 partial, reasoning 92.3 partial',
+    'sample-agent: a note no row covers',
+    'effort: medium from mid effort demand (balanced policy), chosen through the model id',
+    'selection: quota bucket example-agent Sample Models has pace score +64.91',
+    'next best: example-agent other-model (Sample Models 11.5% prospective)',
+    'skipped: quiet-agent (excluded by config)'
+  ])
+  assert.equal(automatic.how, 'automatic')
+  assert.deepEqual(automatic.window, { name: 'bucket:Sample Models', windowMinutes: 10_080, prospective: 11 })
+  // The effort comes from the answer even when the route carries it inside the model id.
+  assert.equal(automatic.effort, 'medium')
+  assert.deepEqual(automatic.scores, [
+    { axis: 'coding', score: 75.5, band: 'advanced', cut: 72 },
+    { axis: 'agentic', score: 81.6, band: null, cut: null }
+  ])
+  // Only the line the panel has no row for is left to quote; the full list is kept as reported.
+  assert.deepEqual(automatic.notes, ['sample-agent: a note no row covers'])
+  assert.equal(automatic.reasons.length, 9)
+
+  const preferred = answer(['example-agent sample-model: Sample Models 7% reported', 'preferred route, available'])
+  assert.equal(preferred.how, 'preferred')
+  assert.deepEqual(preferred.notes, [])
+  // A window the answer does not name is not guessed from the others.
+  assert.equal(answer([], { quota: { binding: 'example-agent:abc:gone', buckets: [{ id: 'example-agent:abc:other', pool: 'weekly' }] } }).window, null)
+  assert.equal(answer([], { quota: { buckets: [{ pool: 'weekly' }] } }).window, null)
 })
 
 test('a dry run that comes back with a reservation is flagged', () => {
@@ -431,6 +492,10 @@ test('a preview with no route has no pick and no invented numbers', () => {
     alternatives: [],
     skipped: [],
     scores: [],
+    how: null,
+    window: null,
+    effort: null,
+    notes: [],
     options: [],
     evidenceSource: null,
     unexpectedReservation: false

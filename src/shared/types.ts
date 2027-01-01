@@ -379,11 +379,21 @@ export interface RoutePreview {
   status: string | null
   pick: RouteOption | null
   costTier: string | null
+  /** Every reason as OrcaCompass wrote it. The panel shows `scores`, `window` and `notes` instead. */
   reasons: string[]
   warnings: string[]
   alternatives: RouteOption[]
   skipped: { agent: string | null; model: string | null; reason: string | null }[]
-  scores: { axis: string; score: number | null; band: string | null }[]
+  /** The route's score on each kind of work, beside the lowest score the request accepts (`cut`). */
+  scores: { axis: string; score: number | null; band: string | null; cut: number | null }[]
+  /** How the route was chosen, when the answer says: by OrcaCompass's own rule, or by the person's preference. */
+  how: 'automatic' | 'preferred' | null
+  /** The usage window the route was ranked by, and how full it would be with this worker. */
+  window: { name: string; windowMinutes: number | null; prospective: number | null } | null
+  /** The effort the worker would run at. */
+  effort: string | null
+  /** Reasons the panel has no row for, in OrcaCompass's words. */
+  notes: string[]
   options: { kind: string; text: string }[]
   evidenceSource: string | null
   /** True when the CLI answered with a reservation, which a dry run must never do. */

@@ -260,11 +260,24 @@ export function settingsSnapshot(
   }
 }
 
+/**
+ * The reasons the panel already shows as rows of their own: the needs, cost, scores, effort, how
+ * the route was selected, the runner-up and what was left out. OrcaCompass reports no field for how
+ * a route was chosen, so its `selection:` and `preferred route` lines are the only sign of it.
+ */
+const SHOWN_REASON = /^(needs |cost: |effort: |selection: |next best: |skipped: |preferred route, |(coding|agentic|reasoning) )/
+
 export function routePreview(value: unknown, requested: string, previewedAt: number): RoutePreview | null {
   const r = rec(value)
   if (!r) return null
   const route = rec(r.route)
   const quota = rec(r.quota)
+  const reasons = strings(r.reasons)
+  // The first reason is the quota arithmetic of the route itself, under its own name.
+  const own = route && str(route.agent) ? `${str(route.agent)} ` : null
+  const ranked = list(quota?.buckets)
+    .map((item) => rec(item))
+    .find((item) => item !== null && str(item.id) !== null && str(item.id) === str(quota?.binding))
   const axes = rec(rec(r.quality)?.axes) ?? {}
   const options = rec(r.options)
   const optionLines: RoutePreview['options'] = []
@@ -295,7 +308,7 @@ export function routePreview(value: unknown, requested: string, previewedAt: num
         }
       : null,
     costTier: str(r.tier),
-    reasons: strings(r.reasons),
+    reasons,
     warnings: strings(r.warnings),
     alternatives: list(r.alternatives)
       .map(routeOption)
@@ -304,7 +317,11 @@ export function routePreview(value: unknown, requested: string, previewedAt: num
       .map((item) => rec(item))
       .filter((item): item is Rec => item !== null)
       .map((item) => ({ agent: str(item.agent), model: str(item.model), reason: str(item.reason) })),
-    scores: Object.entries(axes).map(([axis, item]) => ({ axis, score: num(rec(item)?.score), band: str(rec(item)?.band) })),
+    scores: Object.entries(axes).map(([axis, item]) => ({ axis, score: num(rec(item)?.score), band: str(rec(item)?.band), cut: num(rec(item)?.cut) })),
+    how: reasons.some((reason) => reason.startsWith('selection: ')) ? 'automatic' : reasons.some((reason) => reason.startsWith('preferred route')) ? 'preferred' : null,
+    window: ranked && str(ranked.pool) ? { name: str(ranked.pool)!, windowMinutes: num(ranked.windowMinutes), prospective: num(ranked.prospective) } : null,
+    effort: str(rec(r.effort)?.resolved) ?? (route ? str(route.effort) : null),
+    notes: reasons.filter((reason, index) => !SHOWN_REASON.test(reason) && !(index === 0 && own !== null && reason.startsWith(own))),
     options: optionLines,
     evidenceSource: str(r.evidenceSource),
     unexpectedReservation: r.reservation !== undefined && r.reservation !== null

@@ -96,6 +96,11 @@ const COST_LABEL: Record<string, string> = { economy: 'Economy', standard: 'Stan
  * carries the level and the name is the label, so the colour is never the only cue. A tier name
  * this panel does not know stays as text.
  */
+/** A cost tier in words, for where the bars stand beside text. */
+export function costWord(tier: string): string {
+  return COST_LABEL[tier.toLowerCase()] ?? tier
+}
+
 export function costBars(tier: string | null): VNode | string {
   if (tier === null) return '—'
   const level = COST_LEVELS.indexOf(tier.toLowerCase()) + 1

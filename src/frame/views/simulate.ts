@@ -2,9 +2,9 @@
 // Every request here is a dry run: nothing can launch a worker or hold quota.
 import { DEMANDS, LEVELS, type Demand, type Level, type RouteOption, type RoutePreview, type RoutePreviewRequest } from '../../shared/types.ts'
 import type { App } from '../app.ts'
-import { orUnknown, percent } from '../format.ts'
+import { orUnknown, percent, score, windowLabel } from '../format.ts'
 import { h, type VNode } from '../vnode.ts'
-import { actions, badge, button, callout, disclosure, failureNote, muted, relative, skeleton, table } from './parts.ts'
+import { actions, badge, button, callout, costBars, costWord, disclosure, failureNote, keyValues, muted, relative, skeleton, table } from './parts.ts'
 
 const WORD: Record<string, string> = { min: 'Min', low: 'Low', mid: 'Mid', high: 'High', top: 'Top', default: 'Auto' }
 const LEVEL_CHOICES = LEVELS.map((level) => ({ value: level as string, label: WORD[level] ?? level }))
@@ -58,6 +58,41 @@ function places(options: RouteOption[]): VNode {
   )
 }
 
+const AXIS_WORD: Record<string, string> = { coding: 'Coding', agentic: 'Agentic', reasoning: 'Reasoning' }
+
+/**
+ * Why the route won, as the few facts that decided it: its score against what the request needs,
+ * how full its limit would be, its cost and its effort. OrcaCompass's own sentences carry the same
+ * facts inside its quota arithmetic, which nobody reads; only a reason with no row here is quoted.
+ */
+function why(view: RoutePreview): VNode[] {
+  const rule =
+    view.how === 'automatic'
+      ? 'OrcaCompass takes the limit with the most room left, then the cheapest model on it that is strong enough.'
+      : view.how === 'preferred'
+        ? 'You set this route as your preference for this kind of job.'
+        : null
+  const used = view.window?.prospective ?? view.pick?.prospective ?? null
+  const rows = [
+    ...view.scores
+      .filter((item) => item.score !== null || item.cut !== null)
+      .map((item) => {
+        const short = item.score !== null && item.cut !== null && item.score < item.cut
+        const value = item.score === null ? 'No score' : score(item.score)
+        return {
+          label: AXIS_WORD[item.axis] ?? item.axis,
+          value: item.cut === null ? value : h('span', { class: short ? 'warn-text' : undefined }, `${value} · ${short ? 'below the' : 'needs'} ${score(item.cut)}${short ? ' needed' : ''}`),
+          hint: 'The model’s score for this kind of work, and the lowest score the request accepts'
+        }
+      }),
+    // Two short lines: one long one breaks in the middle of the window's name.
+    ...(used !== null ? [{ label: 'Usage', value: [`${percent(used)} with this worker`, view.window ? h('span', { class: 'kv-sub' }, `of ${windowLabel(view.window, view.pick?.agent ?? undefined)}`) : null], hint: 'How full the limit it was ranked by would be once this worker is counted' }] : []),
+    ...(view.costTier ? [{ label: 'Cost', value: [costBars(view.costTier), ' ', costWord(view.costTier)] }] : []),
+    ...(view.effort ? [{ label: 'Effort', value: view.effort.charAt(0).toUpperCase() + view.effort.slice(1) }] : [])
+  ]
+  return [rule ? muted(rule) : null, rows.length ? keyValues(rows, 'Why this route') : null, ...view.notes.map((note) => muted(note))].filter((node): node is VNode => node !== null)
+}
+
 function answer(app: App, view: RoutePreview, asked: RoutePreviewRequest | null, changed: boolean): VNode {
   const pick = view.pick
   const top = podium(view)
@@ -83,7 +118,7 @@ function answer(app: App, view: RoutePreview, asked: RoutePreviewRequest | null,
     view.unexpectedReservation ? callout('danger', 'This dry run reported a reservation', h('p', null, 'That should never happen. Check `orcacompass status` and report it to OrcaCompass.')) : null,
     view.warnings.map((warning) => callout('warning', null, h('p', null, warning))),
     view.options.map((option) => h('p', null, h('strong', null, option.kind), ' ', option.text)),
-    view.reasons.length ? disclosure(app, 'simulate.why', 'Why this route', () => view.reasons.map((reason) => muted(reason))) : null,
+    view.pick && why(view).length ? disclosure(app, 'simulate.why', 'Why this route', () => why(view)) : null,
     view.skipped.length
       ? disclosure(app, 'simulate.out', 'Left out', () =>
           table({

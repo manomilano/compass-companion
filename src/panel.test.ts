@@ -415,6 +415,18 @@ test('Models: the simulator sends the rating an orchestrator would, as a dry run
   assert.ok(panel.button('Why this route'))
   assert.ok(panel.button('Left out 1'))
 
+  // Why: the facts that decided it as rows, not OrcaCompass's sentences.
+  await panel.press('Why this route')
+  const reasons = () => {
+    const rows = walk(panel.tree()).find((node) => node.tag === 'dl' && node.props['aria-label'] === 'Why this route')
+    const parts = rows ? walk(rows).filter((node) => node.tag === 'dt' || node.tag === 'dd').map((node) => textOf(node).trim()) : []
+    return parts.filter((_, index) => index % 2 === 0).map((label, index) => `${label}: ${parts[index * 2 + 1]}`)
+  }
+  assert.deepEqual(reasons(), ['Coding: 63.6 · needs 55', 'Agentic: 58.2 · needs 50', 'Reasoning: 71 · needs 60', 'Usage: 41.5% with this workerof Weekly', 'Cost: Economy', 'Effort: Low'])
+  assert.ok(panel.sees('OrcaCompass takes the limit with the most room left, then the cheapest model on it that is strong enough.'))
+  assert.ok(!panel.sees(/Synthetic reason: the sample model meets every need/), 'a reason with a row of its own is not quoted')
+  await panel.press('Why this route')
+
   // A changed request marks the answer as out of date until it is asked again.
   assert.ok(!panel.sees(/changed since this answer/))
   await panel.press('Effort: Top')
@@ -426,6 +438,34 @@ test('Models: the simulator sends the rating an orchestrator would, as a dry run
 
   assert.deepEqual([...new Set(panel.names())].sort(), ['compass.capabilities', 'install.state', 'models.read', 'route.preview'])
   assert.equal(panel.names().filter((name) => MUTATING.includes(name)).length, 0)
+})
+
+test('Models: why a route won says a preference, a score that falls short, and any reason without a row', async () => {
+  const asked = async (patch: Parameters<typeof routePreview>[1]) => {
+    const panel = await open({ tab: 'models', requests: { 'compass.overview': ok(overview()), 'route.preview': ok(routePreview('ok', patch)) } })
+    await panel.press(SIMULATOR)
+    await panel.press('Ask OrcaCompass')
+    await panel.press('Why this route')
+    return panel
+  }
+  const preferred = await asked({ how: 'preferred', scores: [{ axis: 'coding', score: 48, band: 'daily', cut: 55 }, { axis: 'agentic', score: null, band: null, cut: 50 }], window: null, effort: null, notes: ['Synthetic note: a reason this panel has no row for.'] })
+  assert.ok(preferred.sees('You set this route as your preference for this kind of job.'))
+  assert.ok(!preferred.sees(/most room left/))
+  assert.ok(preferred.sees('48 · below the 55 needed'))
+  assert.ok(preferred.sees('No score · needs 50'))
+  // Without the window it was ranked by, the usage is still the route's own figure.
+  assert.ok(preferred.sees('41.5% with this worker'))
+  assert.ok(!preferred.sees(/of Weekly/))
+  assert.ok(!preferred.sees('Effort'.concat(':')))
+  assert.ok(preferred.sees('Synthetic note: a reason this panel has no row for.'))
+
+  // How it was chosen is not reported: the rule is not claimed.
+  const silent = await asked({ how: null, previewedAt: overview().fetchedAt + 20_000 })
+  assert.ok(!silent.sees(/most room left|your preference/))
+  assert.ok(silent.sees('63.6 · needs 55'))
+  // An answer read after the page's last clock tick was not given in the future.
+  assert.ok(silent.sees(/Answered just now/))
+  assert.ok(!silent.sees(/in a moment/))
 })
 
 test('Models: a simulated answer names at most three routes, and none that cannot take the job', () => {
