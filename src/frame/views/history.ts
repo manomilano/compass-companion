@@ -79,7 +79,7 @@ function workerCard(app: App, entry: WorkerEntry): VNode {
         ...(entry.workspace && entry.workspace !== entry.from ? [{ label: 'Workspace', value: entry.workspace, hint: 'The Orca workspace, usually a branch of the project, the worker ran in' }] : []),
         ...(entry.startedBy ? [{ label: 'Asked by', value: entry.startedBy, hint: 'The agent that handed this task to the worker' }] : []),
         ...(entry.host ? [{ label: 'Computer', value: entry.host, hint: 'The other computer this worker ran on' }] : []),
-        ...(answer?.orchestrator ? [{ label: 'Orchestrator', value: answer.orchestrator, mono: true, hint: 'Orca’s id for the session that started this worker: the chat or terminal that orchestrated it' }] : []),
+        ...(answer?.orchestrator ? [{ label: 'Orchestrator ID', value: answer.orchestrator, mono: true, hint: 'Orca’s id for the session that started this worker: the chat or terminal that orchestrated it' }] : []),
         ...(at !== null ? [{ label: 'Started', value: relative(at, app.state.now), hint: route ? 'When OrcaCompass routed the worker' : 'When Orca created the task' }] : [])
       ],
       'Worker facts'

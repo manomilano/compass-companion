@@ -579,7 +579,7 @@ test('Workers: each worker says which project it came from and what it was asked
   // The route on record names the model; the folder already ends in the project's name, so it is said once.
   assert.deepEqual(facts(), {
     Agent: 'example-agent', Model: 'sample-model-1', Effort: 'low', 'Project path': '~/sample-code/sample-project',
-    Workspace: 'export-button', 'Asked by': 'sample-planner', Orchestrator: 'sample-session-0001', Started: facts().Started!
+    Workspace: 'export-button', 'Asked by': 'sample-planner', 'Orchestrator ID': 'sample-session-0001', Started: facts().Started!
   })
   // Nothing about cost, the Run or who routed it: those rows said nothing a person could use.
   assert.ok(!walk(panel.tree()).some((node) => node.props.role === 'img' && /cost/.test(String(node.props['aria-label']))))
@@ -597,7 +597,7 @@ test('Workers: each worker says which project it came from and what it was asked
   // A row without a route shows what Orca launched; what Orca did not say is left out, not listed as Unknown.
   await panel.selectRows(WORKERS, ['dsp_sample0002'])
   assert.deepEqual(panel.inputs('history.detail'), [{ dispatchId: 'dsp_sample0001' }, { dispatchId: 'dsp_sample0002' }])
-  assert.deepEqual(Object.keys(facts()), ['Model', 'Effort', 'Project path', 'Workspace', 'Orchestrator', 'Started'])
+  assert.deepEqual(Object.keys(facts()), ['Model', 'Effort', 'Project path', 'Workspace', 'Orchestrator ID', 'Started'])
   assert.equal(facts().Model, 'sample-model-2')
   assert.equal(facts().Effort, 'mid')
   await panel.selectRows(WORKERS, ['dsp_sample0001'])
@@ -624,17 +624,17 @@ test('Workers: the task text stands in from the list until Orca answers, and a m
   const terms = () => walk(panel.tree()).filter((node) => node.tag === 'dt').map((node) => textOf(node))
   panel.app.focusWorker('dsp_sample0001')
   assert.deepEqual(taskBox()!.children, ['Synthetic task text: add an export button to the sample toolbar and cover it with a test.'])
-  assert.ok(!terms().includes('Orchestrator'))
+  assert.ok(!terms().includes('Orchestrator ID'))
   late.resolve(workerDetail())
   await panel.settle()
   assert.deepEqual(taskBox()!.children, [workerDetail().task])
-  assert.ok(terms().includes('Orchestrator'))
+  assert.ok(terms().includes('Orchestrator ID'))
 
   // A text longer than the panel reads says so; a starter Orca did not name gets no row.
   await panel.selectRows(WORKERS, ['dsp_sample0002'])
   assert.deepEqual(taskBox()!.children, ['Synthetic task text that goes on.'])
   assert.ok(panel.sees('The text is longer than this. The panel stops reading there.'))
-  assert.ok(!terms().includes('Orchestrator'))
+  assert.ok(!terms().includes('Orchestrator ID'))
 
   // No task from the list and none from the detail: there is no box, and the card says why.
   await panel.selectRows(WORKERS, ['dsp_sample0003'])
@@ -655,7 +655,7 @@ test('Workers: the project is named only when its folder does not already say it
   const panel = await open({ tab: 'history', requests: { 'compass.overview': ok(overview()), 'history.read': data, 'history.detail': ok(workerDetail()) } })
   await panel.selectRows(WORKERS, ['dsp_sample0002'])
   const terms = walk(panel.tree()).filter((node) => node.tag === 'dt').map((node) => textOf(node))
-  assert.deepEqual(terms, ['Model', 'Effort', 'Project', 'Project path', 'Orchestrator', 'Started'])
+  assert.deepEqual(terms, ['Model', 'Effort', 'Project', 'Project path', 'Orchestrator ID', 'Started'])
   const card = walk(panel.tree()).find((node) => typeof node.props.class === 'string' && node.props.class.includes('worker-detail'))!
   assert.ok(!/Unknown/.test(textOf(card)))
 })
