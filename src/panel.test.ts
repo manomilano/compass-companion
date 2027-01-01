@@ -403,9 +403,9 @@ test('Models: the simulator sends the rating an orchestrator would, as a dry run
   await panel.press('Run simulation')
   // Auto effort sends none, which leaves the effort to OrcaCompass.
   assert.deepEqual(panel.inputs('route.preview'), [{ needs: { coding: 'high', agentic: 'low', reasoning: 'low' } }])
-  assert.ok(panel.sees('OrcaCompass answers'))
-  assert.ok(panel.sees('Dry run'), 'the answer is labeled as a dry run')
-  assert.ok(panel.sees('Would route'))
+  assert.ok(panel.sees('Simulated answer'), 'the answer is labeled as a simulation')
+  // A route is its own label: no badge repeats what the list of routes shows.
+  assert.ok(!panel.sees('Would route') && !panel.sees('Dry run'))
   assert.ok(panel.sees('example-agent · sample-model-1 · low'), 'the route is written as agent, model and effort')
   assert.ok(panel.sees(/For coding high · agentic low · reasoning low · effort auto\./))
   // The answer is the top routes in order, and nothing more: no table, and no effort or note on the runner-up.
@@ -520,6 +520,17 @@ test('Models: why a route won says a preference, a score that falls short, and a
   await refused.press('How routes are ranked ↗')
   assert.ok(refused.button('How routes are ranked ↗'))
   assert.ok(!refused.sees(address))
+})
+
+test('Models: a simulated answer without a route says which kind it is', async () => {
+  for (const [kind, label] of [['decide', 'Would ask you'], ['none', 'No route']] as const) {
+    const panel = await open({ tab: 'models', requests: { 'compass.overview': ok(overview()), 'route.preview': ok(routePreview(kind)) } })
+    await panel.press(SIMULATOR)
+    await panel.press('Run simulation')
+    assert.ok(panel.sees('Simulated answer'), kind)
+    assert.ok(panel.sees(label), kind)
+    assert.equal(panel.button('Why this route'), null, kind)
+  }
 })
 
 test('Models: a simulated answer names at most three routes, and none that cannot take the job', () => {

@@ -167,9 +167,10 @@ function answer(app: App, view: RoutePreview, asked: RoutePreviewRequest | null,
     h(
       'div',
       { class: 'row' },
-      h('h3', { class: 'card-title' }, 'OrcaCompass answers'),
-      badge(view.status === 'ok' ? 'success' : 'warning', view.status === 'ok' ? 'Would route' : view.status === 'decide' ? 'Would ask you' : view.status === 'none' ? 'No route' : orUnknown(view.status)),
-      badge('neutral', 'Dry run')
+      // The title says it is a simulation. A route needs no label: the list below is the answer.
+      // Only an answer without a route is named, since then there is no list to read it from.
+      h('h3', { class: 'card-title' }, 'Simulated answer'),
+      view.status === 'ok' ? null : badge('warning', view.status === 'decide' ? 'Would ask you' : view.status === 'none' ? 'No route' : orUnknown(view.status))
     ),
     asked ? muted('For ', requestWords(asked), '.') : null,
     changed ? h('p', { class: 'warn-text', role: 'status' }, 'The request above changed since this answer. Run it again for a new one.') : null,
