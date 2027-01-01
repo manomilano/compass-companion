@@ -2,6 +2,11 @@
   "name": "compass-companion",
   "version": "0.1.0",
   "private": true,
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/manomilano/compass-companion.git"
+  },
   "description": "Community Orca sidebar plugin for installing, configuring and maintaining OrcaCompass.",
   "type": "module",
   "scripts": {

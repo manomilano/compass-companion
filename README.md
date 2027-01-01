@@ -11,8 +11,8 @@ OrcaCompass itself lives here:
 - GitHub: <https://github.com/manomilano/orca-compass>
 - Site and documentation: <https://manomilano.github.io/orca-compass/>
 
-> **Status: private pre-release (0.1.0).** Not published to any registry or catalog, and no
-> distribution license has been chosen yet.
+> **Status: pre-release (0.1.0).** Not listed in Orca's plugin catalog yet and not tagged as a
+> release. Licensed under [Apache-2.0](LICENSE).
 
 ## What it does
 
@@ -75,7 +75,18 @@ The plugin asks for one host capability, `workspace:read`, to identify the focus
 the projects in worker history. It runs a worker process on the Orca host. Orca shows that in
 the approval prompt.
 
-## Try it locally
+## Install
+
+```sh
+orca plugin install manomilano/compass-companion
+```
+
+Orca reads the repository, lists the access the plugin asks for and prints the command to
+re-run with `--approve <fingerprint>`. Nothing is installed before you approve. Until a
+release is tagged this installs the default branch, pinned to the exact commit.
+`orca plugin update manomilano.compass-companion` moves an installation to a newer one.
+
+## Build it yourself
 
 ```sh
 npm install
@@ -163,3 +174,8 @@ the project's and is not relicensed here. The masthead shows the one drawn for t
   the user folder is not verified; the panel says so instead of guessing.
 - Settings that OrcaCompass only supports editing by hand are listed in
   [docs/coverage.md](docs/coverage.md) and are left untouched.
+
+## License
+
+[Apache-2.0](LICENSE); see [NOTICE](NOTICE). The OrcaCompass mark is the OrcaCompass project's
+and is not covered by that license.

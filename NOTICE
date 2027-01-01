@@ -1,0 +1,15 @@
+Compass Companion
+Copyright 2026 The Compass Companion authors
+
+Compass Companion is licensed under the Apache License, Version 2.0.
+
+Compass Companion is an independent community plugin for Orca. It is not part of
+Orca and is not endorsed by it.
+
+The OrcaCompass mark
+
+src/frame/mark-on-dark.svg, src/frame/mark-on-light.svg and art/brand/mark-on-dark.svg
+are the OrcaCompass project's mark (https://github.com/manomilano/orca-compass), copied
+unchanged and used with that project's permission. The listing icon and cover in assets/
+are rendered from it. The mark stays the OrcaCompass project's and is not relicensed
+under the Apache License by this repository.

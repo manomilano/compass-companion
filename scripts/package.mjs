@@ -11,7 +11,7 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const out = join(root, 'dist', 'compass-companion')
 
 /** Everything that ships. A file not matched here is never copied, whatever Git ignores. */
-const ROOT_FILES = ['orca-plugin.json']
+const ROOT_FILES = ['orca-plugin.json', 'LICENSE', 'NOTICE']
 const SOURCE_DIR = 'src'
 /** The listing artwork, rendered by `npm run art` and named one by one. */
 const IMAGE_FILES = ['assets/icon.png', 'assets/cover.png']
