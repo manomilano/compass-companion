@@ -11,7 +11,7 @@ import { routeSimulator } from './simulate.ts'
 const AXIS_LABEL: Record<Axis, string> = { coding: 'Coding', agentic: 'Agentic', reasoning: 'Reasoning' }
 const AXIS_HINT: Record<Axis, string> = {
   coding: 'How hard the code is to write',
-  agentic: 'How much the job runs on its own with tools',
+  agentic: 'How independently the agent must use tools',
   reasoning: 'How hard the problem is to think through'
 }
 const BAND_LABEL: Record<string, string> = { light: 'Light', daily: 'Daily', advanced: 'Advanced', frontier: 'Frontier' }
@@ -54,7 +54,7 @@ export function ordered(models: RankedModel[], axis: Axis, sort: ModelSort): Ran
 function orderWords(axis: Axis, sort: ModelSort): string {
   const up = sort.direction === 'ascending'
   if (sort.by === 'cost') return up ? 'cheapest first' : 'most expensive first'
-  return up ? `weakest first on ${AXIS_LABEL[axis].toLowerCase()}` : `strongest first on ${AXIS_LABEL[axis].toLowerCase()}`
+  return up ? `lowest ${AXIS_LABEL[axis].toLowerCase()} score first` : `highest ${AXIS_LABEL[axis].toLowerCase()} score first`
 }
 
 /** A score as a bar. It is a position on OrcaCompass's 0 to 100 scale, not a health reading. */
@@ -79,7 +79,7 @@ function axisLine(model: RankedModel, axis: Axis, current: Axis): VNode {
 }
 
 function modelCard(model: RankedModel, current: Axis): VNode {
-  const facts = [model.class ? `${band(model.class)} overall` : 'Not ranked yet', model.costTier ? `${model.costTier} cost` : null].filter(Boolean).join(' · ')
+  const facts = [model.class ? `${band(model.class)} overall` : 'Unranked', model.costTier ? `${model.costTier} cost` : null].filter(Boolean).join(' · ')
   return h(
     'section',
     { class: 'card model-detail' },
@@ -140,7 +140,7 @@ function list(app: App, data: ModelRanking): (VNode | null)[] {
     muted(
       shown.length === data.models.length ? `${data.models.length} models` : `${shown.length} of ${data.models.length} models`,
       `, ${orderWords(axis, sort)}. `,
-      source?.label ? ['Scored by OrcaCompass from ', source.label, source.license ? ` (${source.license})` : null, source.dataDate !== null ? [' data of ', relative(source.dataDate, now)] : null, '.'] : 'Scored by OrcaCompass.'
+      source?.label ? ['Scored by OrcaCompass using ', source.label, source.license ? ` (${source.license})` : null, source.dataDate !== null ? [' data from ', relative(source.dataDate, now)] : null, '.'] : 'Scored by OrcaCompass.'
     )
   ]
 }
@@ -149,7 +149,7 @@ export function modelsTab(app: App): VNode {
   const { rankings, rankingBusy, rankingError: error, modelAxis: axis, modelQuery: query, capabilities, installState } = app.state
 
   if (installState?.cli.status === 'missing') return muted('Install OrcaCompass to see how it ranks your models.')
-  if (capabilities && !capabilities.ranking) return muted('This OrcaCompass does not list a model ranking. Update it to see one.')
+  if (capabilities && !capabilities.ranking) return muted('This version of OrcaCompass has no model rankings. Update to see them.')
 
   const data = rankings[axis]
   return h(
@@ -162,7 +162,7 @@ export function modelsTab(app: App): VNode {
       h('input', {
         type: 'search',
         class: 'search',
-        placeholder: 'Search a model, agent or tier',
+        placeholder: 'Search by model, agent or tier',
         'aria-label': 'Search models',
         spellcheck: 'false',
         autocomplete: 'off',
@@ -172,7 +172,7 @@ export function modelsTab(app: App): VNode {
       axisPicker(app)
     ),
     error && data ? failureNote(error) : null,
-    data ? list(app, data) : rankingBusy || !installState ? skeleton(`Asking OrcaCompass for its ${axis} ranking`, 6) : unread(error, 'The ranking has not been read yet.', () => app.loadRanking(axis)),
+    data ? list(app, data) : rankingBusy || !installState ? skeleton(`Asking OrcaCompass for its ${axis} ranking`, 6) : unread(error, 'The ranking has not loaded yet.', () => app.loadRanking(axis)),
     capabilities ? disclosure(app, SIMULATOR, 'Simulate a route request', () => routeSimulator(app)) : null
   )
 }

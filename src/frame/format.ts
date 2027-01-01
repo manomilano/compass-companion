@@ -164,9 +164,9 @@ const ROUTE_STATE: Record<string, WorkerStatus> = {
   pending: { ...IN_PROGRESS, meaning: 'OrcaCompass reserved quota for this route and is waiting for its worker to start.' },
   running: { ...IN_PROGRESS, meaning: 'OrcaCompass counts this worker as running. Orca gave no state for it.' },
   cancelled_after_consumption: { ...STOPPED, meaning: 'OrcaCompass recorded that the worker ended without reporting success, or that its launch was never confirmed.' },
-  failed_before_launch: { ...STOPPED, meaning: 'The route was given up before a worker started.' },
+  failed_before_launch: { ...STOPPED, meaning: 'The route was abandoned before a worker started.' },
   // OrcaCompass closes a route as completed when the worker is gone too, so this is not a success.
-  completed: { ...UNKNOWN, meaning: 'OrcaCompass closed this route as finished. Orca gave no result for the worker, so whether it succeeded is not known.' },
+  completed: { ...UNKNOWN, meaning: 'OrcaCompass closed this route as finished. Orca reported no result, so the worker’s success is unknown.' },
   released: { ...UNKNOWN, meaning: 'The quota reserved for this route was given back after the worker ended. OrcaCompass no longer records how it ended.' }
 }
 
@@ -191,7 +191,7 @@ export function failureTitle(error: Failure): string {
     case 'unsupported':
       return 'Not available in the installed version'
     case 'timeout':
-      return 'No answer in time'
+      return 'Request timed out'
     case 'cancelled':
       return 'Cancelled'
     case 'remote_workspace':
@@ -203,7 +203,7 @@ export function failureTitle(error: Failure): string {
     case 'stale_plan':
       return 'Out of date'
     case 'config_error':
-      return 'OrcaCompass cannot read its config'
+      return 'OrcaCompass cannot read its settings'
     case 'invalid_input':
       return 'Check your selection'
     default:

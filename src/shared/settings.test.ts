@@ -106,7 +106,7 @@ test('the favorite usage threshold is patched only when it differs', () => {
   const draft = cloneValues(values)
   draft.preferRiskLimit = 65
   assert.deepEqual(buildPatch(values, draft), { preferRiskLimit: 65 })
-  assert.deepEqual(describeChanges(values, draft), [{ label: 'Favorite usage threshold', before: '80%', after: '65%', billing: false }])
+  assert.deepEqual(describeChanges(values, draft), [{ label: 'Usage limit for favorites', before: '80%', after: '65%', billing: false }])
 })
 
 test('update checks and the no-quota switch are described but never put in the setup patch', () => {
@@ -173,12 +173,12 @@ test('validates a draft before it reaches the CLI', () => {
   const draft = cloneValues(base())
   assert.equal(validateDraft(draft), null)
   assert.equal(validateDraft({ ...draft, preferRiskLimit: 0 }), null)
-  assert.match(validateDraft({ ...draft, preferRiskLimit: -1 })!, /threshold/)
-  assert.match(validateDraft({ ...draft, preferRiskLimit: Number.NaN })!, /threshold/)
+  assert.match(validateDraft({ ...draft, preferRiskLimit: -1 })!, /usage limit for favorites/)
+  assert.match(validateDraft({ ...draft, preferRiskLimit: Number.NaN })!, /usage limit for favorites/)
   assert.match(validateDraft({ ...draft, updateMode: 'sometimes' })!, /update mode/i)
   assert.equal(validateDraft({ ...draft, updateMode: null }), null)
   for (const bad of ['', 'two words', '--flag', 'a;b', 'a"b', '$(x)', 'x'.repeat(129)]) {
-    assert.match(validateDraft({ ...draft, banModels: [bad] })!, /not a model or family id/)
+    assert.match(validateDraft({ ...draft, banModels: [bad] })!, /not a model or family ID/)
   }
   assert.equal(validateDraft({ ...draft, banModels: ['sample-family', 'vendor/sample-model:1.5'] }), null)
 })
@@ -201,7 +201,7 @@ test('reset proposes every routing preference at its default and keeps update ch
     preferRiskLimit: 90
   })
   const labels = describeChanges(current.values, draft).map((change) => change.label)
-  assert.deepEqual(labels, ['Agents', 'Favorite for daily', 'Favorite for advanced', 'Blocked models', 'Blocked models', 'Favorite usage threshold'])
+  assert.deepEqual(labels, ['Agents', 'Favorite for daily', 'Favorite for advanced', 'Blocked models', 'Blocked models', 'Usage limit for favorites'])
 })
 
 test('reset leaves an unknown no-quota switch unknown and turns a known one off', () => {

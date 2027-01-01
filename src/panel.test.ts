@@ -129,7 +129,7 @@ test('a confirmed plan runs, is followed to its end, and the state is read again
   assert.ok(panel.sees('Failed'))
   assert.ok(panel.sees(/synthetic failure/))
 
-  await panel.press('Retry failed')
+  await panel.press('Retry unfinished…')
   assert.deepEqual(panel.inputs('install.retry'), [{ operationId: 'operation-1' }])
   assert.ok(panel.sees(/Confirm this step/), 'the retry is a new plan with only the failed step')
   assert.equal(panel.inputs('install.run').length, 1, 'the retry is not run before it is confirmed')
@@ -189,12 +189,12 @@ test('agent names are read from the installer before a Skill plan is built', asy
   assert.deepEqual(order, ['install.state', 'install.plan'])
 })
 
-test('with update checks off, checking asks first and Keep off contacts nothing', async () => {
+test('with update checks off, checking asks first and Cancel contacts nothing', async () => {
   const panel = await open({ requests: { 'install.state': checksOffInstall(), 'install.check': ok(updateInfo({ latest: '1.2.0', source: 'checked-now' })) } })
   await panel.press('Check for updates')
   assert.ok(panel.titled('Update checks are off'))
   assert.ok(!panel.names().includes('install.check'))
-  await panel.press('Keep off')
+  await panel.press('Cancel')
   assert.ok(!panel.names().includes('install.check'))
   await panel.press('Check for updates')
   await panel.press('Check once')
@@ -340,7 +340,7 @@ test('Agents: separate limits for separate models each show their own figure', a
   assert.deepEqual(lines('sample-coder'), ['All models 45%', 'Example 59%'])
   // An agent with one limit keeps its single figure.
   assert.deepEqual(lines('sample-reviewer'), [])
-  assert.ok(panel.sees(/Used shows the fullest window of each group of models that has a limit of its own\./))
+  assert.ok(panel.sees(/Used shows the fullest window for each model group with its own limit\./))
 
   // Opened, every window is named by its models and its length.
   await panel.selectRows(AGENTS, ['example-agent'])
@@ -390,7 +390,7 @@ test('Models: the simulator sends the rating an orchestrator would, as a dry run
   assert.ok(!walk(panel.tree()).some((node) => node.tag === 'table' && node.props['aria-label'] === 'Route per tier'))
   assert.equal(panel.button('Try your own needs'), null)
   assert.ok(panel.sees(/the orchestrating agent rates the job and sends that rating to OrcaCompass/))
-  assert.ok(panel.sees(/nothing is launched or reserved/i))
+  assert.ok(panel.sees(/launches no worker and reserves no quota/i))
 
   // Each rating is a row of levels to press, not a list to open.
   const groups = walk(panel.tree()).filter((node) => node.props.role === 'radiogroup' && ['Coding', 'Agentic', 'Reasoning', 'Effort'].includes(String(node.props['aria-label'])))
@@ -433,7 +433,7 @@ test('Models: the simulator sends the rating an orchestrator would, as a dry run
     'Reasoning: 71 · needs 60',
     // Every limit the route draws on: the total, what it is made of, and where the limit stands.
     'Session: 11.5% with this worker10% reported + 1.5% for this workerPace score +90 · resets in 3 h',
-    'Weekly: 41.5% with this worker38% reported + 2% held by 1 worker + 1.5% for this workerPace score +20.3 · 60.3% of the window gone · resets in 1 d 19 h · ranked by this limit',
+    'Weekly: 41.5% with this worker38% reported + 2% held by 1 worker + 1.5% for this workerPace score +20.3 · 60.3% of the window elapsed · resets in 1 d 19 h · ranked by this limit',
     'Cost: Economy$0.80 per million tokens, blended · maker price',
     'Effort: Lowfrom low demand · balanced policy · set with the effort flag',
     // What OrcaCompass only says in a sentence, in its words.
@@ -462,13 +462,13 @@ test('Models: the simulator sends the rating an orchestrator would, as a dry run
   assert.deepEqual(chips(), [['Why this route', 'false'], ['Left out1', 'false']])
 
   // A changed request marks the answer as out of date until it is asked again.
-  assert.ok(!panel.sees(/changed since this answer/))
+  assert.ok(!panel.sees(/request has changed/))
   await panel.press('Effort: Top')
-  assert.ok(panel.sees(/The request above changed since this answer/))
+  assert.ok(panel.sees(/The request has changed/))
   await panel.press('Run again')
   assert.deepEqual(panel.inputs('route.preview')[1], { needs: { coding: 'high', agentic: 'low', reasoning: 'low' }, demand: 'top' })
   assert.ok(panel.sees(/For coding high · agentic low · reasoning low · effort top\./))
-  assert.ok(!panel.sees(/changed since this answer/))
+  assert.ok(!panel.sees(/request has changed/))
 
   assert.deepEqual([...new Set(panel.names())].sort(), ['compass.capabilities', 'install.state', 'models.read', 'route.preview'])
   assert.equal(panel.names().filter((name) => MUTATING.includes(name)).length, 0)
@@ -633,7 +633,7 @@ test('Workers: the task text stands in from the list until Orca answers, and a m
   // A text longer than the panel reads says so; a starter Orca did not name gets no row.
   await panel.selectRows(WORKERS, ['dsp_sample0002'])
   assert.deepEqual(taskBox()!.children, ['Synthetic task text that goes on.'])
-  assert.ok(panel.sees('The text is longer than this. The panel stops reading there.'))
+  assert.ok(panel.sees('Only the start of the task is shown.'))
   assert.ok(!terms().includes('Orchestrator ID'))
 
   // No task from the list and none from the detail: there is no box, and the card says why.
@@ -699,7 +699,7 @@ test('Workers: the sixteen reported states read as five results', () => {
   assert.match(orca('abandoned').meaning, /may still be running/)
   assert.match(orca('stop_unknown').meaning, /may still be running/)
   // Only a worker that reported success is Done; a route that was merely closed is not.
-  assert.match(route('completed').meaning, /whether it succeeded is not known/)
+  assert.match(route('completed').meaning, /the worker’s success is unknown/)
 
   // Orca's state wins over the route's, and a state without words is quoted as reported.
   assert.equal(workerStatus({ outcome: 'failed', route: { ...workerEntry().route!, state: 'running' } }).label, 'Failed')
@@ -779,7 +779,7 @@ test('Models: the ranking is OrcaCompass’s order for the chosen axis, with a s
   assert.equal(costOf('sample-model-x'), '—')
   // A model without scores is listed where OrcaCompass put it, and never as a zero.
   assert.deepEqual(panel.cells(MODELS, 'sample-model-x'), ['sample-model-xsample-coder', 'Unranked', '—', '—'])
-  assert.ok(panel.sees(/5 models, strongest first on coding/))
+  assert.ok(panel.sees(/5 models, highest coding score first/))
   assert.ok(panel.sees(/Sample Benchmarks \(CC BY 4\.0\)/))
 
   // Another axis is another question to OrcaCompass, asked once; its order is shown as given.
@@ -813,7 +813,7 @@ test('Models: the score and cost headings reorder the list, and unknown values s
   assert.deepEqual(panel.rows(MODELS), ['sample-model-9', 'sample-model-7', 'sample-model-4', 'sample-model-1', 'sample-model-x'])
   assert.deepEqual(sorted(), { Score: 'descending', Cost: 'none' })
   assert.ok(!panel.button('Sort by tier'), 'the tier follows from the score, so it has no order of its own')
-  assert.ok(panel.sees(/5 models, strongest first on coding\./))
+  assert.ok(panel.sees(/5 models, highest coding score first\./))
 
   // Cost starts with the cheapest; pressed again it turns round. The model with no cost stays last both ways.
   await panel.press('Sort by cost')
@@ -829,7 +829,7 @@ test('Models: the score and cost headings reorder the list, and unknown values s
   assert.deepEqual(panel.rows(MODELS), ['sample-model-9', 'sample-model-7', 'sample-model-4', 'sample-model-1', 'sample-model-x'])
   await panel.press('Sort by score')
   assert.deepEqual(panel.rows(MODELS), ['sample-model-1', 'sample-model-4', 'sample-model-7', 'sample-model-9', 'sample-model-x'])
-  assert.ok(panel.sees(/weakest first on coding\./))
+  assert.ok(panel.sees(/lowest coding score first\./))
 
   // The order holds across a search and another axis, whose own scores it then uses.
   await panel.press('Sort by cost')
@@ -853,14 +853,14 @@ test('Models: an opened model shows all three axes, and unknown scores stay unkn
   assert.ok(panel.sees('74.3 · Advanced'))
   assert.ok(panel.sees('66 · Daily · estimated'))
   await panel.selectRows(MODELS, ['sample-model-x'])
-  assert.ok(panel.sees(/Not ranked yet/))
+  assert.ok(panel.sees(/Unranked/))
   assert.ok(panel.sees('No score reported'))
 })
 
 test('Models: a release without a ranking says so and asks for nothing', async () => {
   const panel = await open({ requests: { 'compass.capabilities': capabilities({ ranking: false }) } })
   await panel.press('Models')
-  assert.ok(panel.sees(/does not list a model ranking/))
+  assert.ok(panel.sees(/has no model rankings/))
   assert.equal(panel.button('Coding'), null)
   assert.deepEqual(panel.inputs('models.read'), [])
   const failed = await open({ tab: 'models', requests: { 'models.read': { ok: false, error: { code: 'timeout', message: 'orcacompass ranking did not finish in time.' } } } })
@@ -897,7 +897,7 @@ test('a Skill copy no update reaches is raised, with a request to hand to an age
   assert.match(panel.copied[0]!, /^The OrcaCompass Skill copy at ~\/\.sample-agent\/skills\/orcacompass does not match the Skill bundled with the installed OrcaCompass CLI 1\.2\.0\./)
   assert.match(panel.copied[0]!, /reinstall the Skill for it:\norcacompass install --skill-only --global --yes --agent <agent id>\n/)
   assert.match(panel.copied[0]!, /Do not delete the folder without replacing it\.$/)
-  assert.ok(panel.sees(/Copied\. Paste it to your coding agent\./))
+  assert.ok(panel.sees(/Copied\. Paste it into your coding agent’s chat\./))
   // Nothing was run or changed by asking.
   assert.ok(!panel.names().some((name) => name === 'install.plan' || name === 'install.run'))
 
@@ -920,7 +920,7 @@ test('a Skill copy no update reaches is raised, with a request to hand to an age
   // Before the installer has been asked, the details say so instead of guessing who reads it.
   const unasked = await open({ tab: 'setup', requests: { 'install.state': { ...state, skills: [state.skills[0]!, { ...older, agents: null }] } } })
   await unasked.press('Reinstall for an agent here')
-  assert.ok(unasked.sees(/Not checked yet\. Press Show which agents use each copy/))
+  assert.ok(unasked.sees(/Not checked yet\. Press “Show agents by copy”/))
   assert.ok(!unasked.sees(/does not list this folder/))
 
   // A healthy installation shows none of it.
@@ -947,7 +947,7 @@ test('the request names the right command per scope and does not overstate what 
 
 test('a copy that cannot be compared is raised as needing a look, not as out of sync', async () => {
   const panel = await open({ tab: 'setup', requests: { 'install.state': unknownVersionInstall() } })
-  assert.match(textOf(walk(panel.tree()).find((node) => node.tag === 'header')!), /Skill needs a look/)
+  assert.match(textOf(walk(panel.tree()).find((node) => node.tag === 'header')!), /Skill unverified/)
   const note = panel.titled('A Skill copy cannot be checked')!
   assert.match(textOf(note), /The panel cannot tell whether this copy matches the installed CLI/)
   assert.ok(panel.button('Copy request'))
@@ -967,7 +967,7 @@ test('every agent keeps its switch, with the reason it cannot take work beside i
   // Working agents first, then the Agents tab's order for the rest.
   assert.deepEqual(switches().map((node) => walk(node).filter((part) => part.tag === 'span' || part.tag === 'small').map((part) => textOf(part)).join(' | ')), ['skipped', 'example-agent', 'sample-coder', 'signed-out | Not signed in', 'absent | Not installed'])
   assert.ok(!panel.sees(/Not available:/))
-  assert.ok(panel.sees(/switched on but not signed in or not installed takes no work/))
+  assert.ok(panel.sees(/an agent must be installed and signed in to take work/))
   assert.equal(panel.checked('signed-out'), true)
   assert.equal(panel.checked('skipped'), false)
 
@@ -978,7 +978,7 @@ test('every agent keeps its switch, with the reason it cannot take work beside i
   assert.equal(panel.app.state.draft!.agents['signed-out'], false)
   assert.equal(panel.app.state.draft!.agents.absent, false)
   assert.ok(panel.app.settingsDirty())
-  assert.ok(!panel.sees(/switched on but not signed in or not installed takes no work/))
+  assert.ok(!panel.sees(/an agent must be installed and signed in to take work/))
 })
 
 test('Setup: one page holds what is installed and the settings, and a missing CLI shows no settings', async () => {
@@ -1211,7 +1211,7 @@ test('Setup: the installation row answers whether OrcaCompass is installed corre
   assert.deepEqual(verdict({ ...healthyInstall(), skills: [] }), ['No Skill', 'caution'])
   // A copy no update reaches is not a clean bill of health, even when the rest is current.
   const stray = globalCopy({ key: 'copy-old', version: null, status: 'unknown', location: '~/.sample-agent/skills/orcacompass', folders: ['.sample-agent'], agents: [] })
-  assert.deepEqual(verdict({ ...healthyInstall(), skills: [globalCopy(), stray] }), ['Needs a look', 'caution'])
+  assert.deepEqual(verdict({ ...healthyInstall(), skills: [globalCopy(), stray] }), ['Needs review', 'caution'])
 
   // The row is a question, and its answer is on it before it is opened.
   const panel = await open({ tab: 'setup' })
@@ -1358,7 +1358,7 @@ test('Install summarizes each scope without a table and hides locations until it
   assert.ok(panel.sees('Skill for every project'))
   assert.ok(panel.sees('Also on this computer'))
   assert.ok(!walk(panel.tree()).some((node) => node.tag === 'label' && /^Skill · /.test(textOf(node))))
-  assert.ok(panel.button(/^(Show which agents use each copy|Refresh agent names)$/))
+  assert.ok(panel.button(/^(Show agents by copy|Refresh agent names)$/))
   assert.ok(panel.button('Install the Skill for another agent'))
   // Two places to install to are two buttons, not a list.
   await panel.press('Install the Skill for another agent')

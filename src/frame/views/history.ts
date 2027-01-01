@@ -65,7 +65,7 @@ function workerCard(app: App, entry: WorkerEntry): VNode {
       ? [
           h('p', { class: 'kv-caption' }, 'What the worker was asked'),
           h('pre', { class: 'task-text', tabindex: '0', role: 'region', 'aria-label': 'What the worker was asked' }, text),
-          answer?.taskCut ? muted('The text is longer than this. The panel stops reading there.') : null
+          answer?.taskCut ? muted('Only the start of the task is shown.') : null
         ]
       : null,
     // Rows Orca gave no answer for are left out, so every row shown says something.
@@ -75,11 +75,11 @@ function workerCard(app: App, entry: WorkerEntry): VNode {
         { label: 'Model', value: waiting ? 'Asking Orca…' : model ?? 'Unknown', hint: 'The model the agent ran this task with' },
         ...(effort ? [{ label: 'Effort', value: effort, hint: 'How much the model was told to think before acting' }] : []),
         ...(namesProject(entry) ? [{ label: 'Project', value: entry.from ?? 'Unknown', hint: 'The Orca project the task belonged to' }] : []),
-        ...(entry.location ? [{ label: 'Project path', value: entry.location, mono: true, hint: 'The project folder on this computer the worker did its work in' }] : []),
-        ...(entry.workspace && entry.workspace !== entry.from ? [{ label: 'Workspace', value: entry.workspace, hint: 'The Orca workspace, usually a branch of the project, the worker ran in' }] : []),
+        ...(entry.location ? [{ label: 'Project path', value: entry.location, mono: true, hint: 'The project folder where the worker ran on this computer' }] : []),
+        ...(entry.workspace && entry.workspace !== entry.from ? [{ label: 'Workspace', value: entry.workspace, hint: 'The worker’s Orca workspace, usually a project branch' }] : []),
         ...(entry.startedBy ? [{ label: 'Asked by', value: entry.startedBy, hint: 'The agent that handed this task to the worker' }] : []),
         ...(entry.host ? [{ label: 'Computer', value: entry.host, hint: 'The other computer this worker ran on' }] : []),
-        ...(answer?.orchestrator ? [{ label: 'Orchestrator ID', value: answer.orchestrator, mono: true, hint: 'Orca’s id for the session that started this worker: the chat or terminal that orchestrated it' }] : []),
+        ...(answer?.orchestrator ? [{ label: 'Orchestrator ID', value: answer.orchestrator, mono: true, hint: 'Orca’s ID for the chat or terminal session that started this worker' }] : []),
         ...(at !== null ? [{ label: 'Started', value: relative(at, app.state.now), hint: route ? 'When OrcaCompass routed the worker' : 'When Orca created the task' }] : [])
       ],
       'Worker facts'
@@ -96,7 +96,7 @@ export function historyTab(app: App): VNode {
   if (!data && !historyError) {
     if (app.state.installState?.cli.status === 'missing') return muted('Install OrcaCompass to see the workers it routed.')
     if (loading || !app.state.installState) return skeleton('Asking Orca for its recent workers', 5)
-    return unread(null, 'The workers have not been read yet.', () => app.loadWorkers())
+    return unread(null, 'The worker list has not loaded yet.', () => app.loadWorkers())
   }
 
   const counts = data ? statusCounts(data.entries) : []
@@ -123,7 +123,7 @@ export function historyTab(app: App): VNode {
     data?.note ? callout('warning', null, h('p', null, data.note)) : null,
     // One kind of result needs no filter: every row already says it.
     data && counts.length > 1
-      ? h('div', { class: 'filters', role: 'group', 'aria-label': 'Show workers by result' }, chip('All', data.entries.length, null), counts.map((item) => chip(item.status.label, item.count, item.status.label, item.status)))
+      ? h('div', { class: 'filters', role: 'group', 'aria-label': 'Filter workers by status' }, chip('All', data.entries.length, null), counts.map((item) => chip(item.status.label, item.count, item.status.label, item.status)))
       : null,
     data
       ? table({

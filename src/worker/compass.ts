@@ -323,13 +323,13 @@ export class Compass {
       notes.push(set.ok ? `Update checks set to ${draft.updateMode}.` : `Update checks were not changed: ${set.error.message}`)
     }
     if (draft.noQuota !== null && draft.noQuota !== base.noQuota) {
-      const set = capabilities.noQuota ? await this.json(['no-quota', draft.noQuota ? 'on' : 'off', '--json'], { signal, timeoutMs: 20_000 }) : this.unsupported('changing the no-quota switch')
-      notes.push(set.ok ? `Accounts without quota data: ${draft.noQuota ? 'on' : 'off'}.` : `The no-quota switch was not changed: ${set.error.message}`)
+      const set = capabilities.noQuota ? await this.json(['no-quota', draft.noQuota ? 'on' : 'off', '--json'], { signal, timeoutMs: 20_000 }) : this.unsupported('changing the rule for unknown usage')
+      notes.push(set.ok ? `Accounts without quota data: ${draft.noQuota ? 'on' : 'off'}.` : `The rule for unknown usage was not changed: ${set.error.message}`)
     }
     const reloaded = await this.settings(signal)
     if (!reloaded.ok) return reloaded
     const left = describeChanges(reloaded.value.values, { ...draft, agentsReset: false })
-    if (left.length) notes.push(`Not saved as asked: ${left.map((change) => change.label).join(', ')}. The panel shows what OrcaCompass reports now.`)
+    if (left.length) notes.push(`Not saved as requested: ${left.map((change) => change.label).join(', ')}. The panel shows what OrcaCompass reports now.`)
     return { ok: true, value: { snapshot: reloaded.value, notes } }
   }
 

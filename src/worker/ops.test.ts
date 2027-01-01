@@ -114,7 +114,7 @@ test('a plan names every step exactly and changes nothing', async () => {
   assert.ok(!plan.steps[0]!.warnings.some((warning) => /older than the CLI/.test(warning)))
   const alone = await planned(ops, { ...request, cli: true, copies: [] })
   assert.ok(alone.steps[0]!.warnings.some((warning) => /Skill copies not listed here are not changed/.test(warning)))
-  assert.ok(plan.notes.some((note) => /skills@1/.test(note) && /Telemetry is turned off/.test(note)))
+  assert.ok(plan.notes.some((note) => /skills@1/.test(note) && /Installer telemetry is off/.test(note)))
   assert.ok(plan.notes.some((note) => /Skills that are not listed stay as they are/.test(note)))
   assert.equal(plan.workspaceKey, 'ws-a')
   assert.equal(plan.createdAt, fake.clock.now)
@@ -155,7 +155,7 @@ test('a plan warns about what a step would overwrite or also affect', async () =
     install: null
   })
   const warnings = Object.fromEntries(plan.steps.map((step) => [step.agent!.id, step.warnings.join(' ')]))
-  assert.match(warnings['example-agent']!, /edited locally.*your edits are lost/)
+  assert.match(warnings['example-agent']!, /edited locally.*You will lose your edits/)
   assert.match(warnings['example-agent']!, /This folder is shared: Sample Coder read the same files/)
   assert.match(warnings['sample-unstamped']!, /no reliable version/)
   assert.match(warnings['sample-newer']!, /newer than the CLI/)
@@ -265,7 +265,7 @@ test('two agents, one fails: each gets its own result, and the retry holds only 
   const retry = ops.retryPlan(done.id)
   assert.ok(retry.ok)
   assert.deepEqual(retry.value.steps.map((step) => [step.id, step.agent, step.command]), [['skill:global:sample-coder', CODER, 'orcacompass install --skill-only --global --yes --agent sample-coder']])
-  assert.deepEqual(retry.value.notes, ['Only the steps that did not succeed are retried.'])
+  assert.deepEqual(retry.value.notes, ['Only steps that were not verified will run again.'])
   assert.deepEqual(fake.calls, [])
 
   fake.on('cli', INSTALL_CODER.slice(4), installsFor(fake, '.sample-coder'))
@@ -426,7 +426,7 @@ test('a plan is refused, with nothing run, when it cannot name a safe and curren
   await refusal(base, 'invalid_input', /Nothing was selected/)
   await refusal({ ...base, workspaceKey: 'ws-other' }, 'stale_plan', /focused workspace changed/)
   await refusal({ ...base, cli: true }, 'invalid_input', /Press Check for updates first/)
-  await refusal({ ...base, copies: [{ key, agentIds: ['example-agent'] }] }, 'invalid_input', /Show which agents use each copy first/)
+  await refusal({ ...base, copies: [{ key, agentIds: ['example-agent'] }] }, 'invalid_input', /Press “Show agents by copy” first/)
   await refusal({ ...base, copies: [{ key: 'global:0000000000000000', agentIds: [] }] }, 'stale_plan', /no longer there/)
   await refusal({ ...base, install: { scope: 'global', agentIds: [] } }, 'invalid_input', /at least one agent/)
 

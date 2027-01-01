@@ -509,8 +509,8 @@ test('a save the CLI did not take is reported as not saved, from what it reports
   const answer = await compass.saveSettings({ ...draft, preferRiskLimit: 80, noQuota: true }, fingerprint)
   assert.ok(answer.ok)
   assert.equal(answer.value.snapshot.values.preferRiskLimit, 90)
-  assert.ok(answer.value.notes.some((note) => note.startsWith('The no-quota switch was not changed: synthetic: refused')))
-  assert.ok(answer.value.notes.some((note) => note.startsWith('Not saved as asked: Favorite usage threshold, Accounts without quota data.')))
+  assert.ok(answer.value.notes.some((note) => note.startsWith('The rule for unknown usage was not changed: synthetic: refused')))
+  assert.ok(answer.value.notes.some((note) => note.startsWith('Not saved as requested: Usage limit for favorites, Accounts without quota data.')))
 })
 
 test('a failed apply stops the save before any other change', async () => {

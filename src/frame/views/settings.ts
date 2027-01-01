@@ -36,7 +36,7 @@ function agents(app: App, base: SettingsSnapshot, values: SettingsDraft): VNode 
         { class: 'agent-options' },
         rows.map((row) => checkbox(row.id, values.agents[row.id] !== false, (on) => app.editDraft((current) => ({ ...current, agentsReset: false, agents: { ...current.agents, [row.id]: on } })), { switch: true, note: reason(row.verdict) }))
       ),
-      waiting ? muted('An agent that is switched on but not signed in or not installed takes no work until that is fixed.') : null
+      waiting ? muted('Even when switched on, an agent must be installed and signed in to take work.') : null
     ],
     false,
     on ? { text: `${on} of ${rows.length}`, tone: 'set' } : { text: 'None', tone: 'quiet' }
@@ -114,7 +114,7 @@ function blockedModels(app: App, base: SettingsSnapshot, values: SettingsDraft):
               select('Block one model', picked, [{ value: NONE, label: 'Choose a model…', disabled: true }, ...choices.map(([id, agents]) => ({ value: id, label: agents.length ? `${id} · ${agents.join(', ')}` : id }))], (value) => app.set({ newBan: value })),
               button('Block', { small: true, disabled: picked === NONE, onPress: block })
             )
-          : muted(app.state.rankingBusy ? 'Reading the models to choose from…' : known.size ? 'Every listed model is blocked.' : 'This OrcaCompass does not list single models here. Block a family above.')
+          : muted(app.state.rankingBusy ? 'Reading the models to choose from…' : known.size ? 'Every listed model is blocked.' : 'OrcaCompass lists no individual models here. Block a family above.')
       ),
     false,
     values.banModels.length ? { text: String(values.banModels.length), tone: 'set' } : { text: 'None', tone: 'quiet' }
@@ -183,7 +183,7 @@ export function pendingBar(app: App): VNode | null {
                 muted(
                   preview.tiers?.length
                     ? `With these changes: ${preview.tiers.map((tier) => `${tier.tier} → ${tier.pick ? [tier.pick.agent, tier.pick.model].filter(Boolean).join(' · ') : 'no route'}`).join('; ')}.`
-                    : 'OrcaCompass accepts these changes. They do not change where tiers go.'
+                    : 'OrcaCompass accepts these changes. Tier routes stay the same.'
                 )
               ]
             : app.state.capabilities?.setupPreview
@@ -202,7 +202,7 @@ export function pendingBar(app: App): VNode | null {
         h('span', { class: 'chevron', 'aria-hidden': 'true' })
       ),
       button('Discard', { kind: 'ghost', small: true, disabled: settingsBusy !== null, onPress: () => app.discardDraft() }),
-      button('Save', { kind: 'primary', small: true, disabled: !canSave, title: cannotSave ? 'The installed OrcaCompass cannot save from here' : app.state.settingsOutside ? 'Load the new settings first' : needsBilling && !billingAccepted ? 'Tick the billing notice first' : 'Apply these settings', onPress: () => app.saveSettings() })
+      button('Save', { kind: 'primary', small: true, disabled: !canSave, title: cannotSave ? 'The installed OrcaCompass cannot save from here' : app.state.settingsOutside ? 'Load the new settings first' : needsBilling && !billingAccepted ? 'Check the billing box first' : 'Apply these settings', onPress: () => app.saveSettings() })
     )
   )
 }
@@ -229,7 +229,7 @@ export function settingsSections(app: App): VNode {
 
   if (!base || !values) {
     if (settingsBusy || !error) return skeleton('Reading the settings', 4)
-    return unread(error, 'Settings have not been read yet.', () => app.loadSettings())
+    return unread(error, 'Settings have not loaded yet.', () => app.loadSettings())
   }
 
   const dirty = app.settingsDirty()
@@ -255,7 +255,7 @@ export function settingsSections(app: App): VNode {
         h(
           'label',
           { class: 'field' },
-          h('span', { class: 'field-label between' }, h('span', null, 'Step aside at'), h('span', { class: 'mono' }, `${limit}%`)),
+          h('span', { class: 'field-label between' }, h('span', null, 'Usage limit'), h('span', { class: 'mono' }, `${limit}%`)),
           h('input', { type: 'range', min: '0', max: '100', step: '5', value: String(limit), oninput: (event: Event) => app.editDraft((current) => ({ ...current, preferRiskLimit: Number((event.target as HTMLInputElement).value) })) })
         ),
         muted('When usage reaches this limit, OrcaCompass can choose another route.')
@@ -277,7 +277,7 @@ export function settingsSections(app: App): VNode {
       ? callout(
           'warning',
           'Reset routing preferences?',
-          h('p', null, 'All agents on, no favorites, nothing blocked. You still save it yourself.'),
+          h('p', null, 'All agents on, no favorites, nothing blocked. Press Save to apply.'),
           actions(button('Reset', { small: true, kind: 'danger', onPress: () => app.resetDraft() }), button('Keep', { small: true, kind: 'ghost', onPress: () => app.set({ confirmReset: false }) }))
         )
       : actions(button('Reset routing preferences…', { small: true, title: 'All agents on, no favorites, nothing blocked. Nothing changes until you save.', disabled: settingsBusy !== null, onPress: () => app.set({ confirmReset: true }) })),

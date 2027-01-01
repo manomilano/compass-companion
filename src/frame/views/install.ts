@@ -39,7 +39,7 @@ function operationCard(app: App, value: OperationState): VNode {
     }),
     actions(
       running ? button('Cancel', { kind: 'danger', onPress: () => app.cancelOperation() }) : null,
-      !running && unfinished.length ? button('Retry failed', { onPress: () => app.reviewRetry() }) : null,
+      !running && unfinished.length ? button('Retry unfinished…', { onPress: () => app.reviewRetry() }) : null,
       !running ? button('Dismiss', { kind: 'ghost', onPress: () => app.set({ operation: null }) }) : null
     )
   )
@@ -61,10 +61,10 @@ function addAgents(app: App, state: InstallState, locked: boolean): VNode {
     h(
       'div',
       { class: 'field' },
-      h('span', { class: 'field-label' }, 'Install it for'),
+      h('span', { class: 'field-label' }, 'Install Skill for'),
       h(
         'div',
-        { class: 'segments', role: 'radiogroup', 'aria-label': 'Install it for' },
+        { class: 'segments', role: 'radiogroup', 'aria-label': 'Install Skill for' },
         h('button', { type: 'button', role: 'radio', class: 'segment', 'aria-checked': String(scope === 'global'), onclick: () => app.set({ newScope: 'global' }) }, 'Every project'),
         h('button', { type: 'button', role: 'radio', class: 'segment', 'aria-checked': String(scope === 'project'), disabled: !projectReady, title: projectReady ? undefined : 'Focus a project on this computer first', onclick: () => app.set({ newScope: 'project' }) }, projectReady ? `Only ${state.workspace.name ?? 'this project'}` : 'This project only')
       )
@@ -72,7 +72,7 @@ function addAgents(app: App, state: InstallState, locked: boolean): VNode {
     agents === null
       ? actions(button('List my agents', { kind: !cliMissing && !state.skills.length ? 'primary' : 'plain', small: true, disabled: locked || !ready, title: 'Runs the Skill installer through npx, which may contact npm', onPress: () => app.loadInstall(true) }))
       : agents.length === 0
-        ? [muted('No agent is listed yet. Install once from a terminal, where the installer can ask:'), code(scope === 'global' ? 'npx orcacompass install --global' : 'npx orcacompass install')]
+        ? [muted('No agents listed yet. Install once in a terminal to answer the installer’s prompts.'), code(scope === 'global' ? 'npx orcacompass install --global' : 'npx orcacompass install')]
         : h('div', { class: 'grid-2' }, agents.map((agent) => checkbox(agent.name, chosen.includes(agent.id), (on) => pick(agent.id, on)))),
     cliMissing || chosen.length ? actions(
       button(cliMissing ? (chosen.length ? 'Install CLI and Skill' : 'Install CLI') : 'Install Skill', {
@@ -138,13 +138,13 @@ function details(app: App, state: InstallState, locked: boolean): VNode {
           { label: 'Shared with', value: copy.folders.join(', '), hint: 'The agent folders that hold this copy or link to it' },
           ...(copy.agents?.length ? [{ label: 'Used by', value: copy.agents.map((agent) => agent.name).join(', '), hint: 'The agents the Skill installer lists for this copy' }] : []),
           ...(copy.agents?.length === 0 ? [{ label: 'Used by', value: 'The Skill installer does not list this folder on its own, so nothing here updates it. An agent that reads this folder directly still loads this copy: check before removing it.' }] : []),
-          ...(!copy.agents && !['current', 'stale'].includes(copy.status) ? [{ label: 'Used by', value: 'Not checked yet. Press Show which agents use each copy to see which agents the Skill installer links to this folder.' }] : []),
-          ...(copy.overlap ? [{ label: 'Note', value: 'Also installed in the other scope; which one the agent loads is not verified' }] : [])
+          ...(!copy.agents && !['current', 'stale'].includes(copy.status) ? [{ label: 'Used by', value: 'Not checked yet. Press “Show agents by copy” to see which agents the installer links to this folder.' }] : []),
+          ...(copy.overlap ? [{ label: 'Note', value: 'Installed globally and in this project. Which copy the agent loads is unverified.' }] : [])
         ],
         fixable ? actions(button(verb, { small: true, disabled: locked, label: `${verb} the Skill in ${copy.location}`, title: copy.status === 'current' ? 'Installs this copy again from the installed CLI' : 'Replaces this copy with the Skill from the installed CLI', onPress: () => review(`copy|${copy.key}`) })) : null
       )
     }),
-    !missing && state.skills.length ? actions(button(named ? 'Refresh agent names' : 'Show which agents use each copy', { small: true, title: 'Asks the Skill installer through npx, which may contact npm', disabled: locked, onPress: () => app.loadInstall(true) })) : null,
+    !missing && state.skills.length ? actions(button(named ? 'Refresh agent names' : 'Show agents by copy', { small: true, title: 'Asks the Skill installer through npx, which may contact npm', disabled: locked, onPress: () => app.loadInstall(true) })) : null,
     state.inventoryNote ? muted(state.inventoryNote) : null,
     missing || (canInstall && state.skills.length) ? disclosure(app, 'install.add', missing ? 'Include the Skill' : 'Install the Skill for another agent', () => addAgents(app, state, locked)) : null,
     part('Also on this computer', null, null, [
@@ -274,7 +274,7 @@ export function installVerdict(state: InstallState): SectionValue {
   if (cli.status === 'conflict' || cli.status === 'unreadable') return { text: 'Problem', tone: 'caution' }
   if (cli.status === 'stale' || skills.some((copy) => copy.status === 'stale')) return { text: 'Outdated', tone: 'caution' }
   if (skills.length === 0) return { text: 'No Skill', tone: 'caution' }
-  if (strayCopies(state).length) return { text: 'Needs a look', tone: 'caution' }
+  if (strayCopies(state).length) return { text: 'Needs review', tone: 'caution' }
   return { text: 'Yes', tone: 'good' }
 }
 

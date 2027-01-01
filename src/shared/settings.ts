@@ -75,9 +75,9 @@ export function isEmptyPatch(patch: SetupPatch): boolean {
 }
 
 export function validateDraft(draft: SettingsDraft): string | null {
-  if (!Number.isFinite(draft.preferRiskLimit) || draft.preferRiskLimit < 0) return 'The favorite usage threshold must be a number from 0 upward.'
+  if (!Number.isFinite(draft.preferRiskLimit) || draft.preferRiskLimit < 0) return 'The usage limit for favorites must be zero or higher.'
   if (draft.updateMode !== null && !['notify', 'off', 'auto'].includes(draft.updateMode)) return 'Unknown update mode.'
-  for (const entry of draft.banModels) if (!/^[a-z0-9][a-z0-9._:\/-]{0,127}$/i.test(entry)) return `“${entry}” is not a model or family id.`
+  for (const entry of draft.banModels) if (!/^[a-z0-9][a-z0-9._:\/-]{0,127}$/i.test(entry)) return `“${entry}” is not a model or family ID.`
   return null
 }
 
@@ -107,7 +107,7 @@ export function describeChanges(base: SettingsValues, draft: SettingsDraft): Set
   for (const entry of patch.banModels?.add ?? []) changes.push({ label: 'Blocked models', before: 'allowed', after: `${entry} blocked`, billing: false })
   for (const entry of patch.banModels?.remove ?? []) changes.push({ label: 'Blocked models', before: `${entry} blocked`, after: 'allowed', billing: false })
   if (draft.preferRiskLimit !== base.preferRiskLimit) {
-    changes.push({ label: 'Favorite usage threshold', before: `${base.preferRiskLimit}%`, after: `${draft.preferRiskLimit}%`, billing: false })
+    changes.push({ label: 'Usage limit for favorites', before: `${base.preferRiskLimit}%`, after: `${draft.preferRiskLimit}%`, billing: false })
   }
   if (draft.updateMode !== base.updateMode) {
     changes.push({

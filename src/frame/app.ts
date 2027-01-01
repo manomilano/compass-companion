@@ -371,10 +371,10 @@ export class App {
   /** What Refresh reads again on the open tab, and when it has to wait. */
   refreshFor(): { tooltip: string; disabled: boolean; run: () => void } {
     const state = this.state
-    if (state.tab === 'overview') return { tooltip: 'Read agents and usage again', disabled: state.overviewBusy, run: () => void this.loadOverview() }
+    if (state.tab === 'overview') return { tooltip: 'Refresh agents and usage', disabled: state.overviewBusy, run: () => void this.loadOverview() }
     if (state.tab === 'models') {
       return {
-        tooltip: 'Read the model ranking again',
+        tooltip: 'Refresh the model ranking',
         disabled: state.rankingBusy || state.overviewBusy,
         run: () => {
           this.set({ rankings: {} })
@@ -382,11 +382,11 @@ export class App {
         }
       }
     }
-    if (state.tab === 'history') return { tooltip: 'Read the workers again', disabled: state.overviewBusy || state.historyBusy, run: () => void this.loadWorkers() }
+    if (state.tab === 'history') return { tooltip: 'Refresh the worker list', disabled: state.overviewBusy || state.historyBusy, run: () => void this.loadWorkers() }
     // Unsaved settings are the person's work: Refresh then reads only what is installed.
     const dirty = this.settingsDirty()
     return {
-      tooltip: dirty ? 'Read again what is installed. Settings wait for Save or Discard' : 'Read the installation and settings again',
+      tooltip: dirty ? 'Refresh installation only. Save or discard edits to refresh settings' : 'Refresh installation and settings',
       disabled: state.installBusy !== null || state.settingsBusy !== null || state.operation?.status === 'running',
       run: () => {
         void this.loadInstall(false)
@@ -434,7 +434,7 @@ export class App {
     } catch {
       done = false
     }
-    this.set({ copyNote: done ? 'Copied. Paste it to your coding agent.' : 'Could not copy from here. Select the text above and copy it.' })
+    this.set({ copyNote: done ? 'Copied. Paste it into your coding agent’s chat.' : 'Could not copy from here. Select the text above and copy it.' })
   }
 
   /** Whether a link can be handed to the person's browser from here. */

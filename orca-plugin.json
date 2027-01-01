@@ -3,7 +3,7 @@
   "id": "compass-companion",
   "name": "Compass Companion",
   "version": "0.1.0",
-  "description": "Manage OrcaCompass installations, settings, and routing decisions inside Orca. OrcaCompass on GitHub: https://github.com/manomilano/orca-compass · Site: https://manomilano.github.io/orca-compass/",
+  "description": "Install and configure OrcaCompass, manage updates and review routes in Orca. OrcaCompass on GitHub: https://github.com/manomilano/orca-compass · Site: https://manomilano.github.io/orca-compass/",
   "homepage": "https://manomilano.github.io/orca-compass/",
   "icon": "assets/icon.png",
   "cover": {

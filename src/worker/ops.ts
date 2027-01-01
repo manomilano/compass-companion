@@ -115,18 +115,18 @@ export class Operations {
       })
       cliTargetVersion = target === 'latest' ? null : target
     } else if (state.cli.reportedVersion === null && (request.copies.length || request.install)) {
-      return fail('not_installed', 'The Skill is installed by the CLI, which is not installed. Include the CLI in this operation.')
+      return fail('not_installed', 'The CLI is missing. Include it in this operation to install the Skill.')
     }
 
     const skillTargets: { scope: Scope; agentId: string; warnings: string[] }[] = []
     for (const selection of request.copies) {
       const copy = state.skills.find((candidate) => candidate.key === selection.key)
       if (!copy) return fail('stale_plan', 'A selected Skill copy is no longer there. Press Refresh and choose again.')
-      if (copy.agents === null) return fail('invalid_input', 'Show which agents use each copy first, so the operation names exactly the agents it changes.')
+      if (copy.agents === null) return fail('invalid_input', 'Press “Show agents by copy” first so the plan lists exactly which agents it affects.')
       const chosen = selection.agentIds.length ? selection.agentIds : copy.agents.map((agent) => agent.id)
       if (!chosen.length) return fail('invalid_input', 'The Skill installer lists no agent for this copy. Install the Skill for an agent instead.')
       const warnings: string[] = []
-      if (copy.status === 'modified') warnings.push('This copy was edited locally. The installer replaces it with the released Skill; your edits are lost.')
+      if (copy.status === 'modified') warnings.push('This copy was edited locally. Installing the released Skill will overwrite it. You will lose your edits.')
       if (copy.status === 'incompatible') warnings.push('This copy is newer than the CLI. This replaces it with the older Skill the CLI bundles.')
       if (copy.status === 'unknown') warnings.push('This copy has no reliable version. It may contain local changes, which the installer replaces.')
       const others = copy.agents.filter((agent) => !chosen.includes(agent.id))
@@ -143,7 +143,7 @@ export class Operations {
 
     const seen = new Set<string>()
     for (const target of skillTargets) {
-      if (!isAgentId(target.agentId)) return fail('invalid_input', 'An agent id is not one the Skill installer uses.')
+      if (!isAgentId(target.agentId)) return fail('invalid_input', 'Invalid agent ID for the Skill installer.')
       const id = `skill:${target.scope}:${target.agentId}`
       if (seen.has(id)) continue
       seen.add(id)
@@ -170,7 +170,7 @@ export class Operations {
     }
 
     if (!steps.length) return fail('invalid_input', 'Nothing was selected.')
-    if (steps.some((step) => step.kind === 'skill')) notes.push(`Skills are installed with the pinned installer OrcaCompass uses (${'skills@1'}), which may download it from npm. Telemetry is turned off for it.`)
+    if (steps.some((step) => step.kind === 'skill')) notes.push(`OrcaCompass uses a fixed version of the Skill installer (${'skills@1'}) and may download it from npm. Installer telemetry is off.`)
     notes.push('Settings, preferences and caches are not changed. Skills that are not listed stay as they are.')
     const plan: StoredPlan = { id: this.nextId('plan'), workspaceKey: workspace.info.key, createdAt: this.sys.now(), steps: steps.map(publicStep), notes, stored: steps }
     this.plans.clear()
@@ -190,7 +190,7 @@ export class Operations {
       workspaceKey: operation.workspaceKey,
       createdAt: this.sys.now(),
       steps: failed.map(publicStep),
-      notes: ['Only the steps that did not succeed are retried.'],
+      notes: ['Only steps that were not verified will run again.'],
       stored: failed
     }
     this.plans.clear()

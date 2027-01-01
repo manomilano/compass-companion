@@ -80,7 +80,7 @@ const AXIS_WORD: Record<string, string> = { coding: 'Coding', agentic: 'Agentic'
 const DOCS = 'https://manomilano.github.io/orca-compass/tiers-and-routing.html'
 /** The parts of OrcaCompass's documentation that explain what this section shows. */
 const DOC_LINKS = { ranking: `${DOCS}#ranking-covering-routes`, pace: `${DOCS}#pace-score`, preference: `${DOCS}#preferences-pins` }
-const APPLIED: Record<string, string> = { flag: 'set with the effort flag', 'model-id': 'set through the model id', 'provider-default': 'left to the agent' }
+const APPLIED: Record<string, string> = { flag: 'set with the effort flag', 'model-id': 'set by the model ID', 'provider-default': 'left to the agent' }
 const PRICE_SOURCE: Record<string, string> = { price: 'maker price', override: 'your override' }
 
 const sub = (...kids: (string | VNode | null)[]): VNode => h('span', { class: 'kv-sub' }, ...kids)
@@ -98,7 +98,7 @@ function limitRow(limit: RouteLimit, view: RoutePreview, now: number) {
   const reset = limit.resetsAt !== null ? countdown(limit.resetsAt, now) : null
   const standing: (string | VNode)[] = [
     ...(limit.score !== null ? [`Pace score ${signed(limit.score)}`] : []),
-    ...(limit.elapsed !== null ? [`${points(limit.elapsed)} of the window gone`] : []),
+    ...(limit.elapsed !== null ? [`${points(limit.elapsed)} of the window elapsed`] : []),
     ...(reset ? [h('span', null, 'resets in ', reset)] : []),
     ...(limit.ranked && view.limits.length > 1 ? ['ranked by this limit'] : [])
   ]
@@ -109,7 +109,7 @@ function limitRow(limit: RouteLimit, view: RoutePreview, now: number) {
       parts.length > 1 ? sub(parts.join(' + ')) : null,
       standing.length ? sub(...standing.flatMap((part, index) => (index ? [' · ', part] : [part]))) : null
     ],
-    hint: 'A limit this route draws on: how full it would be once this worker is counted, what that is made of, and where the limit stands'
+    hint: 'Total usage with this worker, what counts toward the limit and how it ranks'
   }
 }
 
@@ -139,7 +139,7 @@ function why(app: App, view: RoutePreview): VNode[] {
         return {
           label: AXIS_WORD[item.axis] ?? item.axis,
           value: h('span', { class: short ? 'warn-text' : undefined }, needed, item.evidence ? ` · ${item.evidence}` : null),
-          hint: 'The model’s score for this kind of work, the lowest score the request accepts, and how firm the score is'
+          hint: 'The model’s score for this work, the minimum required and how reliable the score is'
         }
       }),
     ...view.limits.map((limit) => limitRow(limit, view, app.state.now)),
@@ -191,7 +191,7 @@ function answer(app: App, view: RoutePreview, asked: RoutePreviewRequest | null,
       view.status === 'ok' ? null : badge('warning', view.status === 'decide' ? 'Would ask you' : view.status === 'none' ? 'No route' : orUnknown(view.status))
     ),
     asked ? muted('For ', requestWords(asked), '.') : null,
-    changed ? h('p', { class: 'warn-text', role: 'status' }, 'The request above changed since this answer. Run it again for a new one.') : null,
+    changed ? h('p', { class: 'warn-text', role: 'status' }, 'The request has changed. Run again to update the answer.') : null,
     top.length ? places(top) : null,
     muted('Answered ', relative(view.previewedAt, app.state.now), facts.length ? ` · ${facts.join(' · ')}` : null),
     view.unexpectedReservation ? callout('danger', 'This dry run reported a reservation', h('p', null, 'That should never happen. Check `orcacompass status` and report it to OrcaCompass.')) : null,
@@ -230,10 +230,10 @@ export function routeSimulator(app: App): VNode {
   return h(
     'div',
     { class: 'stack' },
-    muted('Before it starts a worker, the orchestrating agent rates the job and sends that rating to OrcaCompass. Send the same rating from here to see the route it would get right now, with today’s usage. It is a dry run: nothing is launched or reserved.'),
+    muted('Before starting a worker, the orchestrating agent rates the job and sends that rating to OrcaCompass. Enter the same rating to see the route with current usage. This dry run launches no worker and reserves no quota.'),
     scale('Coding', 'how hard the code is', needCoding, LEVEL_CHOICES, simulating, (value) => app.set({ needCoding: value as Level })),
-    scale('Agentic', 'how much it must do on its own', needAgentic, LEVEL_CHOICES, simulating, (value) => app.set({ needAgentic: value as Level })),
-    scale('Reasoning', 'how hard the thinking is', needReasoning, LEVEL_CHOICES, simulating, (value) => app.set({ needReasoning: value as Level })),
+    scale('Agentic', 'how independently it must work', needAgentic, LEVEL_CHOICES, simulating, (value) => app.set({ needAgentic: value as Level })),
+    scale('Reasoning', 'how complex the problem is', needReasoning, LEVEL_CHOICES, simulating, (value) => app.set({ needReasoning: value as Level })),
     scale('Effort', 'how long it should think', needDemand, EFFORT_CHOICES, simulating, (value) => app.set({ needDemand: value as Demand | 'default' })),
     // One action for the four ratings above it. It stands out until there is an answer to them.
     button(simulating ? 'Running…' : simulation ? 'Run again' : 'Run simulation', { block: true, kind: simulation && !changed ? 'plain' : 'primary', disabled: simulating, onPress: () => app.simulate() }),

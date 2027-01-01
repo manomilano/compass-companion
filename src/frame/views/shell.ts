@@ -27,7 +27,7 @@ export function headline(state: InstallState): { tone: Tone; label: string; open
   // A copy that updates never reach means some agent follows a different Skill: say so up here.
   // Without a bundled Skill to compare with, the panel only knows that it cannot vouch for it.
   const stray = strayCopies(state).length
-  if (stray) return { tone: 'warning', opens: 'setup', label: cli.bundledSkillVersion === null ? 'Skill needs a look' : stray === 1 ? 'Skill copy out of sync' : `${stray} Skill copies out of sync` }
+  if (stray) return { tone: 'warning', opens: 'setup', label: cli.bundledSkillVersion === null ? 'Skill unverified' : stray === 1 ? 'Skill copy out of sync' : `${stray} Skill copies out of sync` }
   return cli.status !== 'current' ? { tone: 'neutral', label: 'Installed' } : { tone: 'success', label: 'Up to date' }
 }
 
@@ -115,7 +115,7 @@ export function panel(app: App): VNode {
     h('main', { class: 'tab-body', role: 'tabpanel', 'aria-labelledby': `tab-${tab}`, key: tab },
       confirmCheck ? callout('warning', installState?.update.configuredMode === 'off' ? 'Update checks are off' : 'Update preference unknown',
         h('p', null, 'Ask npm once and leave your settings unchanged?'),
-        actions(button('Check once', { onPress: () => app.checkForUpdates() }), button('Keep off', { kind: 'ghost', onPress: () => app.set({ confirmCheck: false }) }))
+        actions(button('Check once', { onPress: () => app.checkForUpdates() }), button('Cancel', { kind: 'ghost', onPress: () => app.set({ confirmCheck: false }) }))
       ) : null,
       checkNote ? callout('warning', null, h('p', null, checkNote), actions(button('Dismiss notice', { small: true, onPress: () => app.set({ checkNote: null }) }))) : null,
       body(app)

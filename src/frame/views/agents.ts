@@ -100,7 +100,7 @@ function more(data: Overview): VNode {
   return keyValues([
     { label: 'Model data', value: data.evidence ? `${orUnknown(data.evidence.models)} models (${orUnknown(data.evidence.source)})` : 'Unknown' },
     { label: 'Caution from', value: percent(data.thresholds.caution) },
-    { label: 'Never auto-routed from', value: percent(data.thresholds.high) },
+    { label: 'Auto-routing cutoff', value: percent(data.thresholds.high) },
     { label: 'Blocked models', value: orUnknown(data.banned) },
     { label: 'Refused at launch', value: orUnknown(data.rejected) },
     { label: 'Off in Orca', value: data.orcaAgents?.known ? data.orcaAgents.disabled.join(', ') || 'None' : 'Unknown' },
@@ -122,7 +122,7 @@ export function agentsTab(app: App): VNode {
   if (!data) {
     if (app.state.installState?.cli.status === 'missing') return muted('Install OrcaCompass to see agents and usage.')
     if (loading || !app.state.installState) return skeleton('Asking OrcaCompass for its status', 5)
-    return unread(error, 'Agents and usage have not been read yet.', () => app.loadOverview())
+    return unread(error, 'Agents and usage have not loaded yet.', () => app.loadOverview())
   }
 
   const routing = data.agents.filter((agent) => !unavailable(agent, data))
@@ -190,8 +190,8 @@ export function agentsTab(app: App): VNode {
     }),
     focus ? agentDetail(focus, data, now) : null,
     muted(
-      priority.length ? 'OrcaCompass priority first.' : 'Priority unavailable. Routing agents follow status order.',
-      split ? ' Used shows the fullest window of each group of models that has a limit of its own.' : ' Used shows the fullest window.'
+      priority.length ? 'Highest OrcaCompass priority first.' : 'Priority unavailable. Routing agents follow status order.',
+      split ? ' Used shows the fullest window for each model group with its own limit.' : ' Used shows the fullest window.'
     ),
     disclosure(app, 'agents.more', 'More', () => more(data))
   )

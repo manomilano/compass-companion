@@ -268,7 +268,7 @@ export class OrcaWorkers {
    * starter are extras: when Orca does not give them they stay unknown and the rest still answers.
    */
   async detail(dispatchId: string, signal?: AbortSignal): Promise<Result<WorkerDetail>> {
-    if (typeof dispatchId !== 'string' || !ID.test(dispatchId)) return fail('invalid_input', 'That is not a worker id Orca uses.')
+    if (typeof dispatchId !== 'string' || !ID.test(dispatchId)) return fail('invalid_input', 'Invalid Orca worker ID.')
     const shown = await this.read(ORCA_COMMANDS.worker(dispatchId), signal)
     if (!shown.ok) return shown
     const settings = rec(shown.value.settings)
