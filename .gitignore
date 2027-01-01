@@ -16,6 +16,11 @@ dist/
 secrets/
 credentials.json
 
+# Private working files: never commit
+*.local.md
+*.local.json
+notes/
+
 # Local tool and editor state
 .claude/
 .codex/
