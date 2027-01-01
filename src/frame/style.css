@@ -184,7 +184,12 @@ hr { border: none; border-top: 1px solid var(--line); }
 .place-1 { --medal: var(--route); padding-block: 7px; font-size: 14px; font-weight: 640; background: color-mix(in srgb, var(--medal) 11%, transparent); border-radius: 7px; }
 .place-2 { --medal: var(--silver); }
 .place-3 { --medal: var(--bronze); }
-.medal { flex: none; display: grid; place-items: center; width: 19px; height: 19px; border-radius: 50%; font-size: 11px; font-weight: 750; color: var(--bg); background: var(--medal); }
+.medal { flex: none; width: 20px; height: 20px; color: var(--medal); fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+.medal .solid { fill: currentColor; }
+/* The ring inside a medal, cut in the colour behind it. */
+.medal .inset { stroke: var(--surface); stroke-width: 1.4; }
+.medal .ribbon { fill: currentColor; stroke: none; opacity: .62; }
+.medal-disc .solid { stroke: none; }
 .scale-hint { color: var(--muted); font-weight: 400; }
 .part-title { font-size: 13px; font-weight: 620; }
 .segment:disabled { cursor: default; opacity: .5; }

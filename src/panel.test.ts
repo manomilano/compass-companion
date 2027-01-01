@@ -411,6 +411,10 @@ test('Models: the simulator sends the rating an orchestrator would, as a dry run
   // The answer is the top routes in order, and nothing more: no table, and no effort or note on the runner-up.
   const top = () => walk(panel.tree()).filter((node) => node.tag === 'li' && /\bplace\b/.test(String(node.props.class))).map((node) => [String(node.props.class), textOf(walk(node).find((part) => part.props.class === 'place-name')!)])
   assert.deepEqual(top(), [['place place-1', 'example-agent · sample-model-1 · low'], ['place place-2', 'sample-coder · sample-model-2']])
+  // The winner carries a prize cup and the runner-up a medal: drawn shapes, with no digit beside the name.
+  const prizes = walk(panel.tree()).filter((node) => node.tag === 'svg' && /\bmedal\b/.test(String(node.props.class))).map((node) => [node.props.class, node.props['aria-hidden']])
+  assert.deepEqual(prizes, [['medal medal-cup', 'true'], ['medal medal-disc', 'true']])
+  assert.deepEqual(walk(panel.tree()).filter((node) => node.tag === 'li' && /\bplace\b/.test(String(node.props.class))).map((node) => textOf(node)), ['example-agent · sample-model-1 · low', 'sample-coder · sample-model-2'])
   assert.ok(!walk(panel.tree()).some((node) => node.tag === 'table' && node.props['aria-label'] === 'Next in line'))
   assert.ok(panel.button('Why this route'))
   assert.ok(panel.button('Left out 1'))

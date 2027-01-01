@@ -42,7 +42,25 @@ export function podium(view: RoutePreview): RouteOption[] {
   return [view.pick, ...view.alternatives.filter((option) => !option.blocked)].slice(0, 3)
 }
 
-/** First, second and third as a short list in medal colours. Only the winner carries its effort. */
+/**
+ * A prize cup for the route OrcaCompass picks, a medal for each of the next two. Drawn here as
+ * shapes in the place's colour; the order of the list says the place to a screen reader.
+ */
+function prize(place: number): VNode {
+  const shape = { class: `medal ${place === 0 ? 'medal-cup' : 'medal-disc'}`, viewBox: '0 0 24 24', 'aria-hidden': 'true' }
+  if (place === 0) {
+    return h(
+      'svg',
+      shape,
+      h('path', { class: 'solid', d: 'M7 3.5h10V9a5 5 0 0 1-10 0z' }),
+      h('path', { d: 'M7 5.5H3.8V7a3.2 3.2 0 0 0 3.6 3.2M17 5.5h3.2V7a3.2 3.2 0 0 1-3.6 3.2M12 14v3.6M8 20.5h8' })
+    )
+  }
+  // Two straps of ribbon meeting over a disc with a ring struck in it.
+  return h('svg', shape, h('path', { class: 'ribbon', d: 'M5.6 1.6h4.3l3 6.6H8.6zM18.4 1.6h-4.3l-3 6.6h4.3z' }), h('circle', { class: 'solid', cx: '12', cy: '15.4', r: '6.6' }), h('circle', { class: 'inset', cx: '12', cy: '15.4', r: '3.5' }))
+}
+
+/** First, second and third as a short list in gold, silver and bronze. Only the winner carries its effort. */
 function places(options: RouteOption[]): VNode {
   return h(
     'ol',
@@ -51,7 +69,7 @@ function places(options: RouteOption[]): VNode {
       h(
         'li',
         { class: `place place-${index + 1}` },
-        h('span', { class: 'medal', 'aria-hidden': 'true' }, String(index + 1)),
+        prize(index),
         h('span', { class: 'place-name' }, [orUnknown(option.agent), orUnknown(option.model), ...(index === 0 && option.effort ? [option.effort] : [])].join(' · '))
       )
     )
