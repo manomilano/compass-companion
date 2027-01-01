@@ -27,7 +27,7 @@ shows a command to run yourself, *none* = not in the panel and left untouched.
 | Routes held now and ended in the last hour | read (Workers, joined by worker id) | from `status --json` | `status --json` | `src/worker/model.test.ts`, `src/worker/orca.test.ts` |
 | Worker history: the request and where it came from | read (Workers) | `orca orchestration worker-list --limit 40 --full --json`, `task-list --run <id> --full --json` | Orca's command line | `src/worker/orca.test.ts`, `src/worker.test.ts`, `src/panel.test.ts` |
 | How each worker stands, in words, with a filter by result | read (Workers) | the worker state in `worker-list`, else the route state in `status --json` | Orca's command line | `src/panel.test.ts` |
-| Project in From | read (Workers) | host `workspace.list` and `project.list` when available | `workspace:read` | `src/worker/workspace.test.ts`, `src/worker/orca.test.ts`, `src/panel.test.ts` |
+| Project column | read (Workers) | host `workspace.list` and `project.list` when available | `workspace:read` | `src/worker/workspace.test.ts`, `src/worker/orca.test.ts`, `src/panel.test.ts` |
 | What a worker ran with, its whole task and the session that started it | action (Workers, select a row) | `orca orchestration worker-show --dispatch <id> --json`, `task-list --run <id> --full --json`, `dispatch-show --task <id> --full --json` | Orca's command line | `src/worker/orca.test.ts`, `src/panel.test.ts` |
 | The tier asked for, reasons and statistics of past routes | none: not recorded by any release | — | upstream change | `src/panel.test.ts` (says "No OrcaCompass route on record") |
 | A live route (launching a worker) | none, by design | — | — | `src/worker/compass.test.ts` (never built) |

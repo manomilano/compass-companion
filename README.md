@@ -154,7 +154,7 @@ the project's and is not relicensed here. The masthead shows the one drawn for t
   won, is not recorded by any OrcaCompass release; the panel does not reconstruct it.
 - The history lists the latest 40 workers and reads tasks for up to 8 Runs; a request Orca does
   not return is shown as Unknown. An opened worker shows the first 20,000 characters of its task
-  and Orca's id for the session that started it, when Orca records one. **From** uses the workspace’s registered project or its
+  and Orca's id for the session that started it, when Orca records one. **Project** uses the workspace’s registered project or its
   repository ID in Orca’s project list. A missing project or caller stays Unknown. The panel
   never infers a project from the worktree folder.
 - **Agent names per Skill copy** come from the Skill installer's inventory, which needs `npx`
