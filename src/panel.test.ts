@@ -780,7 +780,12 @@ test('Models: the ranking is OrcaCompass’s order for the chosen axis, with a s
   // A model without scores is listed where OrcaCompass put it, and never as a zero.
   assert.deepEqual(panel.cells(MODELS, 'sample-model-x'), ['sample-model-xsample-coder', 'Unranked', '—', '—'])
   assert.ok(panel.sees(/5 models, highest coding score first/))
-  assert.ok(panel.sees(/Sample Benchmarks \(CC BY 4\.0\)/))
+  // The footer names the data in a few words; its source and licence are credited on an opened model.
+  assert.ok(panel.sees(/Scored by OrcaCompass using public benchmarks from /))
+  assert.ok(!panel.sees(/Benchmark data: /))
+  await panel.selectRows(MODELS, ['sample-model-7'])
+  assert.ok(panel.sees('Benchmark data: Sample Benchmarks (CC BY 4.0)'))
+  await panel.selectRows(MODELS, [])
 
   // Another axis is another question to OrcaCompass, asked once; its order is shown as given.
   await panel.press('Agentic')

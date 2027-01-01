@@ -78,14 +78,20 @@ function axisLine(model: RankedModel, axis: Axis, current: Axis): VNode {
   )
 }
 
-function modelCard(model: RankedModel, current: Axis): VNode {
+/** The benchmark data behind the scores, credited by name and licence as its licence asks. */
+function credit(source: { label: string | null; license: string | null }): string {
+  return `${source.label}${source.license ? ` (${source.license})` : ''}`
+}
+
+function modelCard(model: RankedModel, current: Axis, source: ModelRanking['source']): VNode {
   const facts = [model.class ? `${band(model.class)} overall` : 'Unranked', model.costTier ? `${model.costTier} cost` : null].filter(Boolean).join(' · ')
   return h(
     'section',
     { class: 'card model-detail' },
     h('div', { class: 'between' }, h('h3', { class: 'card-title' }, model.id), model.costTier ? costBars(model.costTier) : null),
     muted(model.agents.length ? `Runs on ${model.agents.join(', ')}` : 'No agent on this computer lists it', ` · ${facts}`),
-    AXES.map((axis) => axisLine(model, axis, current))
+    AXES.map((axis) => axisLine(model, axis, current)),
+    source?.label ? muted(`Benchmark data: ${credit(source)}`) : null
   )
 }
 
@@ -136,11 +142,11 @@ function list(app: App, data: ModelRanking): (VNode | null)[] {
       empty: query.trim() ? 'No model matches your search.' : 'OrcaCompass listed no models.',
       scroll: true
     }),
-    open ? modelCard(open, axis) : null,
+    open ? modelCard(open, axis, source) : null,
     muted(
       shown.length === data.models.length ? `${data.models.length} models` : `${shown.length} of ${data.models.length} models`,
       `, ${orderWords(axis, sort)}. `,
-      source?.label ? ['Scored by OrcaCompass using ', source.label, source.license ? ` (${source.license})` : null, source.dataDate !== null ? [' data from ', relative(source.dataDate, now)] : null, '.'] : 'Scored by OrcaCompass.'
+      source?.label ? ['Scored by OrcaCompass using ', h('span', { title: credit(source) }, 'public benchmarks'), source.dataDate !== null ? [' from ', relative(source.dataDate, now)] : null, '.'] : 'Scored by OrcaCompass.'
     )
   ]
 }
