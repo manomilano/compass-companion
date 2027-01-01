@@ -251,12 +251,13 @@ export function installSummary(app: App): VNode {
     planError ? failureNote(planError) : null,
     plan ? planCard(app, plan) : null,
     operation ? operationCard(app, operation) : null,
-    h('section', { class: 'card install-summary' },
-      h('div', { class: 'stack-sm' }, muted(context), h('h2', { class: 'label' }, workspace.location === 'none' ? 'No project focused' : orUnknown(workspace.name))),
+    h('section', { class: 'stack install-summary' },
+      keyValues([
+        { label: context, value: h('strong', null, workspace.location === 'none' ? 'No project focused' : orUnknown(workspace.name)) },
+        { label: 'CLI', value: missing ? 'Not installed' : `${orUnknown(version)} · Shared by all projects` },
+        { label: 'Skill', value: scope }
+      ], 'What is installed'),
       workspace.location !== 'local' && workspace.note ? muted(workspace.note) : null,
-      h('hr'),
-      h('p', null, h('strong', null, 'CLI '), missing ? 'Not installed' : `${orUnknown(version)} · Shared by all projects`),
-      h('p', null, h('strong', null, 'Skill '), scope),
       tools.length ? callout('warning', tools[0]!.name === 'node' ? 'Node.js is needed first' : 'npm is needed first',
         tools.map((item) => h('p', null, item.note ?? `${item.name} was not found.`))) : null,
       conflict ? callout('warning', null, h('p', null, state.warnings[0] ?? cli.statusText)) : null,

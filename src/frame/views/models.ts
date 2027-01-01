@@ -59,7 +59,7 @@ function orderWords(axis: Axis, sort: ModelSort): string {
 
 /** A score as a bar. It is a position on OrcaCompass's 0 to 100 scale, not a health reading. */
 function bar(label: string, value: number): VNode {
-  return h('progress', { class: 'meter meter-plain', max: '100', value: String(Math.max(0, Math.min(100, value))), 'aria-label': label })
+  return h('progress', { class: 'meter', max: '100', value: String(Math.max(0, Math.min(100, value))), 'aria-label': label })
 }
 
 /** Scores that are not fully measured say so beside the band. */

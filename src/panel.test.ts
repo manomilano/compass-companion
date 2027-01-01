@@ -1346,7 +1346,8 @@ test('Install summarizes each scope without a table and hides locations until it
   const panel = await open({ tab: 'setup', requests: { 'install.state': current } })
   assert.ok(panel.sees('Everything is up to date.'))
   assert.ok(panel.sees('sample-project'))
-  assert.ok(panel.sees(/Skill All projects/))
+  // A name and its value are two cells of one list now, with no space between them in the text.
+  assert.ok(panel.sees(/Skill\s*All projects/))
   assert.ok(!panel.sees(/node_modules/))
   assert.ok(!walk(panel.tree()).some((node) => node.tag === 'table'))
   await panel.press(/^Is OrcaCompass installed correctly\?/)
@@ -1367,7 +1368,7 @@ test('Install summarizes each scope without a table and hides locations until it
   assert.equal(panel.app.state.newScope, 'project')
   const computer = await open({ tab: 'setup', requests: { 'install.state': { ...current, skills: [], knownAgents: null, workspace: { key: 'none', name: null, location: 'none', note: null } } } })
   assert.ok(computer.sees('This computer only'))
-  assert.ok(computer.sees(/Skill Not installed/))
+  assert.ok(computer.sees(/Skill\s*Not installed/))
   assert.ok(computer.button('List my agents'))
   const project = await open({ tab: 'setup', requests: { 'install.state': staleProjectInstall() } })
   assert.ok(project.sees(/project’s Skill is outdated/))

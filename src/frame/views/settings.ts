@@ -245,31 +245,34 @@ export function settingsSections(app: App): VNode {
     error && !dirty ? failureNote(error) : null,
     base.unsupported.length ? callout('warning', 'Needs a newer OrcaCompass', h('p', null, `${base.unsupported.join(', ')}.`)) : null,
 
-    agents(app, base, values),
+    // The questions are one ruled list, each answered in its own row.
+    h('div', { class: 'rows' },
+      agents(app, base, values),
 
-    disclosure(app, 'settings.favorites', 'Which model should each tier prefer?', () => [
-      muted('Choose a favorite model for each tier, or let OrcaCompass decide.'),
-      h('div', { class: 'stack-sm' }, TIERS.map((tier) => favorite(app, tier, base, values))),
-      h(
-        'label',
-        { class: 'field' },
-        h('span', { class: 'field-label between' }, h('span', null, 'Step aside at'), h('span', { class: 'mono' }, `${limit}%`)),
-        h('input', { type: 'range', min: '0', max: '100', step: '5', value: String(limit), oninput: (event: Event) => app.editDraft((current) => ({ ...current, preferRiskLimit: Number((event.target as HTMLInputElement).value) })) })
-      ),
-      muted('When usage reaches this limit, OrcaCompass can choose another route.')
-    ], false, favorites ? { text: `${favorites} of ${TIERS.length}`, tone: 'set' } : { text: 'None', tone: 'quiet' }),
-    blockedModels(app, base, values),
-    // Each choice sits under the question it answers, with the answer in the title.
-    disclosure(app, 'settings.unknownUsage', 'Use accounts with unknown usage?', () => [
-      checkbox('Allow accounts without quota data', values.noQuota === true, (on) => app.editDraft((current) => ({ ...current, noQuota: on })), {
-        switch: true,
-        disabled: values.noQuota === null,
-        detail: 'Some accounts report no usage to Orca, for example a pay-as-you-go account, so OrcaCompass cannot tell how full they are. It skips them unless you allow them here. They may charge per use.'
-      })
-    ], false, values.noQuota ? { text: 'Yes', tone: 'caution' } : { text: values.noQuota === null ? 'Unknown' : 'No', tone: 'quiet' }),
-    values.updateMode === null
-      ? null
-      : disclosure(app, 'settings.releases', 'Check for new releases?', () => releaseChecks(app, base.values.updateMode === 'auto', values.updateMode!), false, values.updateMode === 'off' ? { text: 'Off', tone: 'quiet' } : { text: values.updateMode === 'auto' ? 'Auto-install' : 'Daily', tone: 'set' }),
+      disclosure(app, 'settings.favorites', 'Which model should each tier prefer?', () => [
+        muted('Choose a favorite model for each tier, or let OrcaCompass decide.'),
+        h('div', { class: 'stack-sm' }, TIERS.map((tier) => favorite(app, tier, base, values))),
+        h(
+          'label',
+          { class: 'field' },
+          h('span', { class: 'field-label between' }, h('span', null, 'Step aside at'), h('span', { class: 'mono' }, `${limit}%`)),
+          h('input', { type: 'range', min: '0', max: '100', step: '5', value: String(limit), oninput: (event: Event) => app.editDraft((current) => ({ ...current, preferRiskLimit: Number((event.target as HTMLInputElement).value) })) })
+        ),
+        muted('When usage reaches this limit, OrcaCompass can choose another route.')
+      ], false, favorites ? { text: `${favorites} of ${TIERS.length}`, tone: 'set' } : { text: 'None', tone: 'quiet' }),
+      blockedModels(app, base, values),
+      // Each choice sits under the question it answers, with the answer in the title.
+      disclosure(app, 'settings.unknownUsage', 'Use accounts with unknown usage?', () => [
+        checkbox('Allow accounts without quota data', values.noQuota === true, (on) => app.editDraft((current) => ({ ...current, noQuota: on })), {
+          switch: true,
+          disabled: values.noQuota === null,
+          detail: 'Some accounts report no usage to Orca, for example a pay-as-you-go account, so OrcaCompass cannot tell how full they are. It skips them unless you allow them here. They may charge per use.'
+        })
+      ], false, values.noQuota ? { text: 'Yes', tone: 'caution' } : { text: values.noQuota === null ? 'Unknown' : 'No', tone: 'quiet' }),
+      values.updateMode === null
+        ? null
+        : disclosure(app, 'settings.releases', 'Check for new releases?', () => releaseChecks(app, base.values.updateMode === 'auto', values.updateMode!), false, values.updateMode === 'off' ? { text: 'Off', tone: 'quiet' } : { text: values.updateMode === 'auto' ? 'Auto-install' : 'Daily', tone: 'set' })
+    ),
     confirmReset
       ? callout(
           'warning',
