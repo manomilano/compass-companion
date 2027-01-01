@@ -36,7 +36,7 @@ import {
 import { STATUS_INTERVAL, WORKERS_INTERVAL } from './frame/app.ts'
 import { patch } from './frame/dom.ts'
 import { poolGroup, windowLabel, workerStatus } from './frame/format.ts'
-import { usageGroups } from './frame/views/agents.ts'
+import { orderedPools, usageGroups } from './frame/views/agents.ts'
 import { namesProject, statusCounts } from './frame/views/history.ts'
 import { fixRequest, installVerdict } from './frame/views/install.ts'
 import { podium } from './frame/views/simulate.ts'
@@ -294,6 +294,11 @@ test('Agents: separate limits for separate models each show their own figure', a
   assert.equal(windowLabel({ name: 'exampleWeekly', windowMinutes: 10_080 }), 'Example · Weekly')
   assert.equal(windowLabel({ name: 'weekly', windowMinutes: 10_080 }), 'Weekly')
   assert.equal(windowLabel({ name: 'session', windowMinutes: null }), 'Session')
+  // Alone, "Other" or the agent's own name would say nothing: those keep the word "models".
+  assert.equal(poolGroup('bucket:Other Models'), 'Other models')
+  assert.equal(poolGroup('bucket:Sample Models', 'sample'), 'Sample models')
+  assert.equal(poolGroup('bucket:Sample Models', 'example-agent'), 'Sample')
+  assert.equal(windowLabel({ name: 'bucket:Other Models', windowMinutes: 43_200 }, 'sample'), 'Other models · Monthly')
 
   const data = overview()
   const base = data.agents[0]!.usage!.pools[0]!
@@ -305,7 +310,17 @@ test('Agents: separate limits for separate models each show their own figure', a
   withPools(0, [win('bucket:Sample and Other models 5h', 300, 0, null), win('bucket:Example Models 5h', 300, 0), win('bucket:Example Models', 10_080, 6), win('bucket:Sample and Other models', 10_080, 50)])
   // Windows for every model, one more for a single model, and one that reports no number.
   withPools(1, [win('weekly', 10_080, 30), win('session', 300, 45), win('exampleWeekly', 10_080, 59), win('bucket:Silent Models', 10_080, null)])
-  assert.deepEqual(usageGroups(data.agents[0]!).map((group) => [group.name, group.top.name]), [['Sample/Other', 'bucket:Sample and Other models'], ['Example', 'bucket:Example Models']])
+  assert.deepEqual(usageGroups(data.agents[0]!).map((group) => [group.name, group.top.name]), [['Example', 'bucket:Example Models'], ['Sample/Other', 'bucket:Sample and Other models']])
+  // The agent's own models come before the others, whatever order the windows arrive in.
+  const named = (id: string, names: string[]) => ({ ...data.agents[0]!, id, usage: { ...data.agents[0]!.usage!, pools: names.map((name, index) => win(name, name.endsWith('5h') ? 300 : 10_080, index)) } })
+  for (const names of [['bucket:Other Models', 'bucket:Sample Models'], ['bucket:Sample Models', 'bucket:Other Models']]) {
+    assert.deepEqual(usageGroups(named('sample', names)).map((group) => group.name), ['Sample models', 'Other models'])
+  }
+  const mixed = named('antigravity', ['bucket:Claude and GPT models 5h', 'bucket:Gemini Models 5h', 'bucket:Gemini Models', 'bucket:Claude and GPT models'])
+  assert.deepEqual(usageGroups(mixed).map((group) => group.name), ['Gemini', 'Claude/GPT'])
+  // An opened agent lists its windows the same way, the shorter window of each group first.
+  assert.deepEqual(orderedPools(mixed).map((pool) => windowLabel(pool, mixed.id)), ['Gemini · 5h', 'Gemini · Weekly', 'Claude/GPT · 5h', 'Claude/GPT · Weekly'])
+  assert.deepEqual(orderedPools(data.agents[1]!).map((pool) => pool.name), ['session', 'weekly', 'exampleWeekly', 'bucket:Silent Models'])
   assert.deepEqual(usageGroups(data.agents[1]!).map((group) => [group.name, group.top.reported]), [[null, 45], ['Example', 59]])
 
   const panel = await open({ tab: 'overview', requests: { 'compass.overview': ok(data) } })
@@ -321,7 +336,7 @@ test('Agents: separate limits for separate models each show their own figure', a
     const row = walk(panel.tree()).find((node) => node.tag === 'tr' && node.props['data-row'] === id)!
     return walk(row).filter((node) => node.props.class === 'use-line').map((node) => walk(node).filter((part) => part.tag === 'span').map((part) => textOf(part)).join(' '))
   }
-  assert.deepEqual(lines('example-agent'), ['Sample/Other 50%', 'Example 6%'])
+  assert.deepEqual(lines('example-agent'), ['Example 6%', 'Sample/Other 50%'])
   assert.deepEqual(lines('sample-coder'), ['All models 45%', 'Example 59%'])
   // An agent with one limit keeps its single figure.
   assert.deepEqual(lines('sample-reviewer'), [])

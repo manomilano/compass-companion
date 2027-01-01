@@ -86,6 +86,7 @@ const WINDOW_WORD = /^(weekly|session|daily|monthly|hourly|\d+[hdm])$/i
 function windowLength(minutes: number): string {
   if (minutes === 10_080) return 'Weekly'
   if (minutes === 1_440) return 'Daily'
+  if (minutes >= 40_320 && minutes <= 44_640) return 'Monthly'
   return minutes % 1_440 === 0 ? `${minutes / 1_440}d` : minutes % 60 === 0 ? `${minutes / 60}h` : `${minutes}m`
 }
 
@@ -93,22 +94,27 @@ function windowLength(minutes: number): string {
  * Which models a usage window counts, read from its name: null when it counts all of the agent's
  * models. An agent can hold separate limits for separate models ("bucket:Gemini Models 5h",
  * "fableWeekly"), and one of them being full says nothing about the others. This only names what
- * OrcaCompass reported; it computes nothing.
+ * OrcaCompass reported; it computes nothing. `agent` is the agent that holds the window.
  */
-export function poolGroup(name: string): string | null {
+export function poolGroup(name: string, agent?: string): string | null {
   const bucket = /^bucket:\s*(.+)$/i.exec(name)
   const words = (bucket ? bucket[1]! : name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ')).trim().split(/\s+/)
   let rest = words.filter((word) => !WINDOW_WORD.test(word))
   // A plain name such as "quota" names a window, not a set of models.
   if (!bucket && rest.length === words.length) return null
-  if (rest.length > 1 && /^models?$/i.test(rest.at(-1)!)) rest = rest.slice(0, -1)
+  if (rest.length > 1 && /^models?$/i.test(rest.at(-1)!)) {
+    const lead = rest.slice(0, -1)
+    // "Gemini models" is as clear as "Gemini". Alone, "Other" or the agent's own name says nothing.
+    const bare = lead.length === 1 && (/^(other|all|rest|remaining)$/i.test(lead[0]!) || lead[0]!.toLowerCase() === agent?.toLowerCase())
+    rest = bare ? [lead[0]!, 'models'] : lead
+  }
   const text = rest.join(' ').replace(/\s+and\s+/gi, '/')
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : null
 }
 
 /** A window's name for a person: its models when it has its own, then how long it runs. */
-export function windowLabel(pool: { name: string; windowMinutes: number | null }): string {
-  const group = poolGroup(pool.name)
+export function windowLabel(pool: { name: string; windowMinutes: number | null }, agent?: string): string {
+  const group = poolGroup(pool.name, agent)
   if (group === null) return poolLabel(pool.name)
   const named = pool.name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').split(/[\s_:-]+/).find((word) => WINDOW_WORD.test(word))
   const length = pool.windowMinutes !== null && pool.windowMinutes > 0 ? windowLength(pool.windowMinutes) : named ? poolLabel(named) : null

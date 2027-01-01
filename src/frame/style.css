@@ -301,6 +301,10 @@ select, input[type=text], input[type=search] { width: 100%; background: var(--bg
   .mast .btn-primary { max-width: none; }
   .tab-body { padding-top: 13px; }
   th, td { padding-inline: 5px; }
+  /* A group of models is named beside its figure: the longest name still has to fit. */
+  [aria-label="Agents and usage"] .name { width: 29%; }
+  [aria-label="Agents and usage"] .num { width: 44%; }
+  .use-line { gap: 4px; }
   [aria-label="Models"] th:first-child { width: 34%; }
   [aria-label="Models"] .band { width: 23%; }
   [aria-label="Models"] .num { width: 24%; }
