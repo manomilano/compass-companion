@@ -31,6 +31,8 @@ export function code(text: string): VNode {
 export interface ButtonOptions {
   kind?: 'primary' | 'plain' | 'ghost' | 'danger'
   small?: boolean
+  /** As wide as the form it ends: the one action of a set of fields. */
+  block?: boolean
   disabled?: boolean
   title?: string
   /** The name read out when the words on the button are not enough to tell it from its twins. */
@@ -43,7 +45,7 @@ export function button(label: string, options: ButtonOptions): VNode {
     'button',
     {
       type: 'button',
-      class: `btn btn-${options.kind ?? 'plain'}${options.small ? ' btn-small' : ''}`,
+      class: `btn btn-${options.kind ?? 'plain'}${options.small ? ' btn-small' : ''}${options.block ? ' btn-block' : ''}`,
       disabled: options.disabled === true,
       title: options.title,
       'aria-label': options.label,

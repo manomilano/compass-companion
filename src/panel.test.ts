@@ -400,7 +400,7 @@ test('Models: the simulator sends the rating an orchestrator would, as a dry run
   assert.ok(!walk(panel.tree()).some((node) => node.tag === 'select'))
 
   await panel.press('Coding: High')
-  await panel.press('Ask OrcaCompass')
+  await panel.press('Run simulation')
   // Auto effort sends none, which leaves the effort to OrcaCompass.
   assert.deepEqual(panel.inputs('route.preview'), [{ needs: { coding: 'high', agentic: 'low', reasoning: 'low' } }])
   assert.ok(panel.sees('OrcaCompass answers'))
@@ -461,7 +461,7 @@ test('Models: the simulator sends the rating an orchestrator would, as a dry run
   assert.ok(!panel.sees(/changed since this answer/))
   await panel.press('Effort: Top')
   assert.ok(panel.sees(/The request above changed since this answer/))
-  await panel.press('Ask again')
+  await panel.press('Run again')
   assert.deepEqual(panel.inputs('route.preview')[1], { needs: { coding: 'high', agentic: 'low', reasoning: 'low' }, demand: 'top' })
   assert.ok(panel.sees(/For coding high · agentic low · reasoning low · effort top\./))
   assert.ok(!panel.sees(/changed since this answer/))
@@ -474,7 +474,7 @@ test('Models: why a route won says a preference, a score that falls short, and a
   const asked = async (patch: Parameters<typeof routePreview>[1]) => {
     const panel = await open({ tab: 'models', requests: { 'compass.overview': ok(overview()), 'route.preview': ok(routePreview('ok', patch)) } })
     await panel.press(SIMULATOR)
-    await panel.press('Ask OrcaCompass')
+    await panel.press('Run simulation')
     await panel.press('Why this route')
     return panel
   }
@@ -503,7 +503,7 @@ test('Models: why a route won says a preference, a score that falls short, and a
   const withBrowser = async (browser: 'failed' | 'cancelled' | null) => {
     const panel = await open({ tab: 'models', browser, requests: { 'compass.overview': ok(overview()), 'route.preview': ok(routePreview('ok')) } })
     await panel.press(SIMULATOR)
-    await panel.press('Ask OrcaCompass')
+    await panel.press('Run simulation')
     await panel.press('Why this route')
     return panel
   }
@@ -742,7 +742,7 @@ test('Workers: an empty history says so', async () => {
 test('Models: a dry run that reports a reservation is flagged', async () => {
   const panel = await open({ tab: 'models', requests: { 'compass.overview': ok(overview()), 'route.preview': ok(routePreview('ok', { unexpectedReservation: true })) } })
   await panel.press(SIMULATOR)
-  await panel.press('Ask OrcaCompass')
+  await panel.press('Run simulation')
   assert.ok(panel.titled('This dry run reported a reservation'))
 })
 
@@ -1527,7 +1527,7 @@ test('unsupported commands stay hidden and older releases can still show status'
   await panel.press('Models')
   await panel.press(SIMULATOR)
   assert.ok(panel.sees(/does not support dry runs/))
-  assert.equal(panel.button('Ask OrcaCompass'), null)
+  assert.equal(panel.button('Run simulation'), null)
   panel.app.simulate()
   await panel.settle()
   assert.deepEqual(panel.inputs('route.preview'), [])

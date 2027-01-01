@@ -120,6 +120,8 @@ hr { border: none; border-top: 1px solid var(--line); }
   border: 1px solid var(--line); padding: 6px 11px; min-height: 32px; font-size: 12px; font-weight: 550;
 }
 .btn-small { min-height: 29px; padding: 5px 9px; }
+/* The action that ends a form sits under its fields at their width, a step apart from them. */
+.btn-block { width: 100%; min-height: 34px; margin-top: 4px; font-size: 13px; font-weight: 600; }
 .btn-primary { background: var(--primary); color: var(--on-primary); border-color: transparent; }
 .btn-ghost, .icon-btn { color: var(--muted); background: transparent; border-color: transparent; }
 .icon-btn { display: grid; place-items: center; width: 29px; flex: none; padding: 0; min-height: 29px; }

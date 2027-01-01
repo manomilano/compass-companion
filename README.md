@@ -39,7 +39,7 @@ visible the panel refreshes status about every five minutes, waiting for pending
 finish. While Workers is visible the list is read again about twice a minute as long as a
 worker is in progress, and about every five minutes otherwise; Refresh reads it at once. A
 panel that is not in view reads nothing. A simulated request has its own
-timestamp. Press **Ask again** to run it again.
+timestamp. Press **Run again** to run it again.
 
 Priority follows the first appearance of each agent in OrcaCompass’s ordered quota buckets.
 On 0.3.3 this comes from a Daily dry run. Unranked routing agents follow in status order,

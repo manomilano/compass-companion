@@ -4,7 +4,7 @@ import { DEMANDS, LEVELS, type Demand, type Level, type RouteLimit, type RouteOp
 import type { App } from '../app.ts'
 import { orUnknown, percent, score, windowLabel } from '../format.ts'
 import { h, type VNode } from '../vnode.ts'
-import { actions, badge, button, callout, costBars, costWord, countdown, details, docLink, failureNote, keyValues, muted, relative, skeleton, table } from './parts.ts'
+import { badge, button, callout, costBars, costWord, countdown, details, docLink, failureNote, keyValues, muted, relative, skeleton, table } from './parts.ts'
 
 const WORD: Record<string, string> = { min: 'Min', low: 'Low', mid: 'Mid', high: 'High', top: 'Top', default: 'Auto' }
 const LEVEL_CHOICES = LEVELS.map((level) => ({ value: level as string, label: WORD[level] ?? level }))
@@ -172,7 +172,7 @@ function answer(app: App, view: RoutePreview, asked: RoutePreviewRequest | null,
       badge('neutral', 'Dry run')
     ),
     asked ? muted('For ', requestWords(asked), '.') : null,
-    changed ? h('p', { class: 'warn-text', role: 'status' }, 'The request above changed since this answer. Ask again for a new one.') : null,
+    changed ? h('p', { class: 'warn-text', role: 'status' }, 'The request above changed since this answer. Run it again for a new one.') : null,
     top.length ? places(top) : null,
     muted('Answered ', relative(view.previewedAt, app.state.now), facts.length ? ` · ${facts.join(' · ')}` : null),
     view.unexpectedReservation ? callout('danger', 'This dry run reported a reservation', h('p', null, 'That should never happen. Check `orcacompass status` and report it to OrcaCompass.')) : null,
@@ -216,7 +216,8 @@ export function routeSimulator(app: App): VNode {
     scale('Agentic', 'how much it must do on its own', needAgentic, LEVEL_CHOICES, simulating, (value) => app.set({ needAgentic: value as Level })),
     scale('Reasoning', 'how hard the thinking is', needReasoning, LEVEL_CHOICES, simulating, (value) => app.set({ needReasoning: value as Level })),
     scale('Effort', 'how long it should think', needDemand, EFFORT_CHOICES, simulating, (value) => app.set({ needDemand: value as Demand | 'default' })),
-    actions(button(simulation ? 'Ask again' : 'Ask OrcaCompass', { small: true, kind: simulation && !changed ? 'plain' : 'primary', disabled: simulating, onPress: () => app.simulate() })),
+    // One action for the four ratings above it. It stands out until there is an answer to them.
+    button(simulating ? 'Running…' : simulation ? 'Run again' : 'Run simulation', { block: true, kind: simulation && !changed ? 'plain' : 'primary', disabled: simulating, onPress: () => app.simulate() }),
     simulating ? skeleton('Asking OrcaCompass for a route', 3) : simulation ? (simulation.ok ? answer(app, simulation.value, simulated, changed) : failureNote(simulation.error)) : null
   )
 }
