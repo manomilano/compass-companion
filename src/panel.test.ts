@@ -1551,14 +1551,46 @@ test('unsupported commands stay hidden and older releases can still show status'
 test('Settings exposes favorites and blocked models as separate editable questions', async () => {
   const panel = await open({ tab: 'setup', requests: { 'settings.read': ok(settingsSnapshot()) } })
   assert.ok(!panel.sees('Best model'))
-  await panel.press(/^Which agent should each tier prefer\?/)
-  await panel.choose('Daily', 'sample-coder')
+  await panel.press(/^Which model should each tier prefer\?/)
+  // One list per tier: automatic, or one model on one agent. No second list, and no "best model".
+  const lists = () => walk(panel.tree()).filter((node) => node.tag === 'label' && /field-inline/.test(String(node.props.class)))
+  const offered = (tier: string) => walk(lists().find((node) => textOf(walk(node).find((part) => part.props.class === 'field-label')!) === tier)!).filter((node) => node.tag === 'option').map((node) => textOf(node))
+  assert.deepEqual(lists().map((node) => textOf(walk(node).find((part) => part.props.class === 'field-label')!)), ['Light', 'Daily', 'Advanced', 'Frontier'])
+  assert.deepEqual(offered('Advanced'), ['Automatic', 'example-agent · sample-model-3'])
+  assert.deepEqual(offered('Frontier'), ['Automatic'])
+  // Daily holds the one preference already set, an agent alone, beside the routes on offer.
+  assert.deepEqual(offered('Daily'), ['Automatic', 'example-agent · sample-model-1', 'example-agent · any model', 'sample-coder · sample-model-2'])
+  assert.ok(!walk(panel.tree()).some((node) => node.tag === 'option' && /best model/i.test(textOf(node))))
+  assert.equal(walk(panel.tree()).filter((node) => node.tag === 'option' && /any model/.test(textOf(node))).length, 1)
+  await panel.choose('Daily', 'sample-coder\nsample-model-2')
+  assert.deepEqual(panel.app.state.draft?.pins.daily, { agent: 'sample-coder', model: 'sample-model-2' })
   await panel.press(/Which models are blocked/)
   await panel.toggle('sample-family-a')
   assert.ok(panel.sees('2 changes not applied yet'))
   assert.equal(panel.app.state.draft?.pins.daily?.agent, 'sample-coder')
   assert.ok(panel.app.state.draft?.banModels.includes('sample-family-a'))
   assert.deepEqual(panel.inputs('settings.save'), [])
+})
+
+test('Settings keeps a preference it does not offer: an agent alone, or a model no longer listed', async () => {
+  const snapshot = settingsSnapshot()
+  snapshot.values.pins = { ...snapshot.values.pins, daily: { agent: 'sample-coder', model: null }, frontier: { agent: 'example-agent', model: 'sample-model-retired' } }
+  const panel = await open({ tab: 'setup', requests: { 'settings.read': ok(snapshot) } })
+  await panel.press(/^Which model should each tier prefer\?/)
+  const list = (tier: string) => walk(panel.tree()).find((node) => node.tag === 'label' && /field-inline/.test(String(node.props.class)) && textOf(walk(node).find((part) => part.props.class === 'field-label')!) === tier)!
+  const shown = (tier: string) => {
+    const select = walk(list(tier)).find((node) => node.tag === 'select')!
+    return textOf(walk(select).find((node) => node.tag === 'option' && node.props.value === select.props.value)!)
+  }
+  // Set outside the panel: shown as it stands, and nothing is pending.
+  assert.equal(shown('Daily'), 'sample-coder · any model')
+  assert.equal(shown('Frontier'), 'example-agent · sample-model-retired')
+  assert.ok(!panel.sees(/not applied yet/))
+  // Moving off it is a change like any other, and the entry goes with it.
+  await panel.choose('Daily', 'sample-coder\nsample-model-2')
+  assert.equal(shown('Daily'), 'sample-coder · sample-model-2')
+  assert.ok(!walk(list('Daily')).some((node) => node.tag === 'option' && /any model/.test(textOf(node))))
+  assert.ok(panel.sees('1 change not applied yet'))
 })
 
 test('Setup: a single model is blocked by picking it from OrcaCompass’s list, never by typing', async () => {

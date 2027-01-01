@@ -9,7 +9,6 @@ import { h, type VNode } from '../vnode.ts'
 import { actions, busy, button, callout, checkbox, disclosure, failureNote, muted, relative, select, skeleton, unread } from './parts.ts'
 
 const AUTOMATIC = '__automatic__'
-const BEST = '__best__'
 const NONE = ''
 const TIER_LABEL: Record<Tier, string> = { light: 'Light', daily: 'Daily', advanced: 'Advanced', frontier: 'Frontier' }
 const MODEL_ID = /^[a-z0-9][a-z0-9._:\/-]{0,127}$/
@@ -44,27 +43,36 @@ function agents(app: App, base: SettingsSnapshot, values: SettingsDraft): VNode 
   )
 }
 
+/** A preference as one value of a list: the agent and its model, which neither name can contain a line break in. */
+const routeValue = (agent: string, model: string | null): string => `${agent}\n${model ?? ''}`
+
+/**
+ * One list per tier: automatic, or one model on one agent, from the routes OrcaCompass offers for
+ * that tier. A preference for an agent with no model named (OrcaCompass then picks the model) can
+ * be set outside the panel. It is shown while it stands, so saving never rewrites it, but it is not
+ * offered: a second list that only said "best model" explained nothing.
+ */
 function favorite(app: App, tier: Tier, base: SettingsSnapshot, values: SettingsDraft): VNode {
   const pin = values.pins[tier]
-  const names = base.agentRows.filter((row) => values.agents[row.id] !== false).map((row) => row.id)
-  if (pin && !names.includes(pin.agent)) names.push(pin.agent)
-  const models = [...new Set(base.tierOptions[tier].filter((option) => option.agent === pin?.agent && option.model).map((option) => option.model as string))]
-  if (pin?.model && !models.includes(pin.model)) models.push(pin.model)
-  return h(
-    'div',
-    { class: 'stack-sm' },
-    select(TIER_LABEL[tier], pin?.agent ?? AUTOMATIC, [{ value: AUTOMATIC, label: 'Automatic' }, ...names.map((agent) => ({ value: agent, label: agent }))], (value) =>
-      app.editDraft((current) => ({ ...current, pins: { ...current.pins, [tier]: value === AUTOMATIC ? null : { agent: value, model: null } } }))
-    ),
-    pin
-      ? select(
-          `${TIER_LABEL[tier]} model`,
-          pin.model ?? BEST,
-          [{ value: BEST, label: 'Best model' }, ...models.map((model) => ({ value: model, label: model }))],
-          (value) => app.editDraft((current) => ({ ...current, pins: { ...current.pins, [tier]: { agent: pin.agent, model: value === BEST ? null : value } } })),
-          { hideLabel: true }
-        )
-      : null
+  const on = base.agentRows.filter((row) => values.agents[row.id] !== false).map((row) => row.id)
+  const routes = base.tierOptions[tier].filter((option): option is typeof option & { model: string } => option.model !== null && on.includes(option.agent)).map((option) => ({ agent: option.agent, model: option.model as string | null }))
+  // What is set stays in the list, whatever it is: a model OrcaCompass no longer offers, or an agent alone.
+  if (pin && !routes.some((route) => route.agent === pin.agent && route.model === pin.model)) routes.push({ agent: pin.agent, model: pin.model })
+  const order = [...new Set(routes.map((route) => route.agent))]
+  routes.sort((a, b) => order.indexOf(a.agent) - order.indexOf(b.agent))
+  const seen = new Set<string>()
+  const choices = routes
+    .filter((route) => !seen.has(routeValue(route.agent, route.model)) && seen.add(routeValue(route.agent, route.model)))
+    .map((route) => ({ value: routeValue(route.agent, route.model), label: route.model ? `${route.agent} · ${route.model}` : `${route.agent} · any model` }))
+  return select(
+    TIER_LABEL[tier],
+    pin ? routeValue(pin.agent, pin.model) : AUTOMATIC,
+    [{ value: AUTOMATIC, label: 'Automatic' }, ...choices],
+    (value) => {
+      const [agent, model] = value.split('\n')
+      app.editDraft((current) => ({ ...current, pins: { ...current.pins, [tier]: value === AUTOMATIC || !agent ? null : { agent, model: model || null } } }))
+    },
+    { inline: true }
   )
 }
 
@@ -239,16 +247,16 @@ export function settingsSections(app: App): VNode {
 
     agents(app, base, values),
 
-    disclosure(app, 'settings.favorites', 'Which agent should each tier prefer?', () => [
-      muted('Choose a favorite for each tier or let OrcaCompass decide.'),
-      h('div', { class: 'grid-2' }, TIERS.map((tier) => favorite(app, tier, base, values))),
+    disclosure(app, 'settings.favorites', 'Which model should each tier prefer?', () => [
+      muted('Choose a favorite model for each tier, or let OrcaCompass decide.'),
+      h('div', { class: 'stack-sm' }, TIERS.map((tier) => favorite(app, tier, base, values))),
       h(
         'label',
         { class: 'field' },
         h('span', { class: 'field-label between' }, h('span', null, 'Step aside at'), h('span', { class: 'mono' }, `${limit}%`)),
         h('input', { type: 'range', min: '0', max: '100', step: '5', value: String(limit), oninput: (event: Event) => app.editDraft((current) => ({ ...current, preferRiskLimit: Number((event.target as HTMLInputElement).value) })) })
       ),
-      muted('When usage reaches this limit, OrcaCompass can choose another agent.')
+      muted('When usage reaches this limit, OrcaCompass can choose another route.')
     ], false, favorites ? { text: `${favorites} of ${TIERS.length}`, tone: 'set' } : { text: 'None', tone: 'quiet' }),
     blockedModels(app, base, values),
     // Each choice sits under the question it answers, with the answer in the title.

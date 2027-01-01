@@ -259,10 +259,11 @@ export function checkbox(label: string, checked: boolean, onChange: (checked: bo
   return options.detail ? h('div', { class: 'check-group' }, control, h('p', { id: about, class: 'check-detail' }, options.detail)) : control
 }
 
-export function select(label: string, value: string, choices: { value: string; label: string; disabled?: boolean }[], onChange: (value: string) => void, options: { hideLabel?: boolean } = {}): VNode {
+export function select(label: string, value: string, choices: { value: string; label: string; disabled?: boolean }[], onChange: (value: string) => void, options: { hideLabel?: boolean; inline?: boolean } = {}): VNode {
   return h(
     'label',
-    { class: 'field' },
+    // Inline: the name sits before the list on one line, for a column of short questions.
+    { class: options.inline ? 'field field-inline' : 'field' },
     h('span', { class: options.hideLabel ? 'sr' : 'field-label' }, label),
     h(
       'select',

@@ -65,6 +65,9 @@ code, .mono { font: .94em/1.45 var(--orca-font-mono, ui-monospace), monospace; }
 }
 .between, .changes li { justify-content: space-between; }
 .busy, .inline-field { flex-wrap: nowrap; }
+.field-inline { flex-direction: row; align-items: center; gap: 10px; }
+.field-inline .field-label { flex: none; width: 68px; }
+.field-inline select { flex: 1; min-width: 0; }
 .grid-2, .grid-3 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .inline-field { align-items: end; }
@@ -320,6 +323,9 @@ select, input[type=text], input[type=search] { width: 100%; background: var(--bg
   .mast .btn-primary { max-width: none; }
   .tab-body { padding-top: 13px; }
   th, td { padding-inline: 5px; }
+  /* A list beside its name is too narrow here for an agent and its model: the name goes above. */
+  .field-inline { flex-direction: column; align-items: stretch; gap: 5px; }
+  .field-inline .field-label { width: auto; }
   /* A group of models is named beside its figure: the longest name still has to fit. */
   [aria-label="Agents and usage"] .name { width: 29%; }
   [aria-label="Agents and usage"] .num { width: 44%; }

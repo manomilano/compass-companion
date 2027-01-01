@@ -19,7 +19,7 @@ function samePin(a: Pin | null, b: Pin | null): boolean {
 }
 
 function pinText(pin: Pin | null): string {
-  return pin === null ? 'automatic' : pin.model ? `${pin.agent} · ${pin.model}` : `${pin.agent} (its best model)`
+  return pin === null ? 'automatic' : pin.model ? `${pin.agent} · ${pin.model}` : `${pin.agent} · any model`
 }
 
 export function cloneValues(values: SettingsValues): SettingsDraft {

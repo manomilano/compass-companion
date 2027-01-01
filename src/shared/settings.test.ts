@@ -81,7 +81,7 @@ test('favorites are set with or without a model, cleared with null, and left out
     ['Favorite for light', 'Favorite for daily', 'Favorite for frontier']
   )
   assert.equal(changes[0]!.before, 'automatic')
-  assert.equal(changes[0]!.after, 'example-agent (its best model)')
+  assert.equal(changes[0]!.after, 'example-agent · any model')
   assert.equal(changes[1]!.before, 'example-agent · sample-model')
   assert.equal(changes[1]!.after, 'automatic')
 })
