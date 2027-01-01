@@ -11,6 +11,7 @@ import {
   type PoolView,
   type RankedModel,
   type ReservationView,
+  type RouteLimit,
   type RouteOption,
   type RoutePreview,
   type SettingsSnapshot,
@@ -275,9 +276,26 @@ export function routePreview(value: unknown, requested: string, previewedAt: num
   const reasons = strings(r.reasons)
   // The first reason is the quota arithmetic of the route itself, under its own name.
   const own = route && str(route.agent) ? `${str(route.agent)} ` : null
-  const ranked = list(quota?.buckets)
+  const binding = str(quota?.binding)
+  const limits = list(quota?.buckets)
     .map((item) => rec(item))
-    .find((item) => item !== null && str(item.id) !== null && str(item.id) === str(quota?.binding))
+    .filter((item): item is Rec => item !== null && str(item.pool) !== null)
+    .map((item): RouteLimit => ({
+      name: str(item.pool)!,
+      windowMinutes: num(item.windowMinutes),
+      reported: num(item.reported),
+      reserved: num(item.reserved),
+      workers: num(item.workers),
+      buffer: num(item.buffer),
+      prospective: num(item.prospective),
+      elapsed: num(item.elapsed),
+      score: num(item.score),
+      resetsAt: num(item.resetsAt),
+      ranked: binding !== null && str(item.id) === binding
+    }))
+  const cost = rec(rec(r.quality)?.cost)
+  const effort = rec(r.effort)
+  const after = (lead: string) => reasons.find((reason) => reason.startsWith(lead))?.slice(lead.length).trim() || null
   const axes = rec(rec(r.quality)?.axes) ?? {}
   const options = rec(r.options)
   const optionLines: RoutePreview['options'] = []
@@ -317,10 +335,13 @@ export function routePreview(value: unknown, requested: string, previewedAt: num
       .map((item) => rec(item))
       .filter((item): item is Rec => item !== null)
       .map((item) => ({ agent: str(item.agent), model: str(item.model), reason: str(item.reason) })),
-    scores: Object.entries(axes).map(([axis, item]) => ({ axis, score: num(rec(item)?.score), band: str(rec(item)?.band), cut: num(rec(item)?.cut) })),
+    scores: Object.entries(axes).map(([axis, item]) => ({ axis, score: num(rec(item)?.score), band: str(rec(item)?.band), cut: num(rec(item)?.cut), evidence: str(rec(item)?.evidence) })),
     how: reasons.some((reason) => reason.startsWith('selection: ')) ? 'automatic' : reasons.some((reason) => reason.startsWith('preferred route')) ? 'preferred' : null,
-    window: ranked && str(ranked.pool) ? { name: str(ranked.pool)!, windowMinutes: num(ranked.windowMinutes), prospective: num(ranked.prospective) } : null,
-    effort: str(rec(r.effort)?.resolved) ?? (route ? str(route.effort) : null),
+    limits,
+    price: cost && (num(cost.blended) !== null || str(cost.source) !== null) ? { blended: num(cost.blended), source: str(cost.source) } : null,
+    effort: str(effort?.resolved) ?? (route ? str(route.effort) : null),
+    effortFrom: effort ? { demand: str(effort.demand), policy: str(effort.policy), applied: str(effort.applied) } : null,
+    said: { needs: after('needs '), selection: after('selection: '), next: after('next best: ') },
     notes: reasons.filter((reason, index) => !SHOWN_REASON.test(reason) && !(index === 0 && own !== null && reason.startsWith(own))),
     options: optionLines,
     evidenceSource: str(r.evidenceSource),

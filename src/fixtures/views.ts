@@ -433,6 +433,9 @@ export function settingsPreview(patch: Partial<SettingsPreview> = {}): SettingsP
   }
 }
 
+/** What an answer without a route leaves empty. */
+const NO_ROUTE = { pick: null, costTier: null, how: null, limits: [], price: null, effort: null, effortFrom: null, said: { needs: null, selection: null, next: null } } satisfies Partial<RoutePreview>
+
 export function routePreview(kind: 'ok' | 'decide' | 'none' = 'ok', patch: Partial<RoutePreview> = {}): RoutePreview {
   const shared: RoutePreview = {
     preview: true,
@@ -446,22 +449,28 @@ export function routePreview(kind: 'ok' | 'decide' | 'none' = 'ok', patch: Parti
     alternatives: [routeOption({ agent: 'sample-coder', model: 'sample-model-2', effort: 'mid', costTier: 'standard' })],
     skipped: [{ agent: 'sample-reviewer', model: null, reason: 'Synthetic reason: not signed in.' }],
     scores: [
-      { axis: 'coding', score: 63.6, band: 'daily', cut: 55 },
-      { axis: 'agentic', score: 58.2, band: 'daily', cut: 50 },
-      { axis: 'reasoning', score: 71, band: 'advanced', cut: 60 }
+      { axis: 'coding', score: 63.6, band: 'daily', cut: 55, evidence: 'measured' },
+      { axis: 'agentic', score: 58.2, band: 'daily', cut: 50, evidence: 'partial' },
+      { axis: 'reasoning', score: 71, band: 'advanced', cut: 60, evidence: null }
     ],
     how: 'automatic',
-    window: { name: 'weekly', windowMinutes: 10_080, prospective: 41.5 },
+    limits: [
+      { name: 'session', windowMinutes: 300, reported: 10, reserved: 0, workers: 0, buffer: 1.5, prospective: 11.5, elapsed: null, score: 90, resetsAt: NOW + 3 * 3_600_000, ranked: false },
+      { name: 'weekly', windowMinutes: 10_080, reported: 38, reserved: 2, workers: 1, buffer: 1.5, prospective: 41.5, elapsed: 60.25, score: 20.25, resetsAt: NOW + 43 * 3_600_000, ranked: true }
+    ],
+    price: { blended: 0.8, source: 'price' },
     effort: 'low',
+    effortFrom: { demand: 'low', policy: 'balanced', applied: 'flag' },
+    said: { needs: 'coding=low agentic=low reasoning=low; eligible routes: 4 across all cost tiers', selection: 'Synthetic selection: the sample window has the best pace score.', next: 'sample-coder sample-model-2 (synthetic runner-up)' },
     notes: [],
     options: [],
     evidenceSource: 'cache',
     unexpectedReservation: false
   }
   if (kind === 'decide') {
-    return { ...shared, status: 'decide', pick: null, costTier: null, how: null, window: null, effort: null, options: [{ kind: 'wait', text: 'Synthetic option: wait for the sample quota to reset.' }], ...patch }
+    return { ...shared, ...NO_ROUTE, status: 'decide', options: [{ kind: 'wait', text: 'Synthetic option: wait for the sample quota to reset.' }], ...patch }
   }
-  if (kind === 'none') return { ...shared, status: 'none', pick: null, costTier: null, alternatives: [], reasons: [], scores: [], how: null, window: null, effort: null, ...patch }
+  if (kind === 'none') return { ...shared, ...NO_ROUTE, status: 'none', alternatives: [], reasons: [], scores: [], ...patch }
   return { ...shared, ...patch }
 }
 

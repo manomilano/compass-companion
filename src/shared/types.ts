@@ -365,6 +365,28 @@ export interface SettingsPreview {
   warnings: string[]
 }
 
+/** One usage window a route draws on. Every number is OrcaCompass's; null is unknown, never zero. */
+export interface RouteLimit {
+  name: string
+  windowMinutes: number | null
+  /** Percent used as Orca reported it. */
+  reported: number | null
+  /** Percent points held for workers already running, and how many of them. */
+  reserved: number | null
+  workers: number | null
+  /** Percent points this worker would hold. */
+  buffer: number | null
+  /** Percent used once this worker is counted. */
+  prospective: number | null
+  /** Percent of the window that has passed; null for a short window, which is scored on the room left. */
+  elapsed: number | null
+  /** The pace score OrcaCompass ranks windows by. */
+  score: number | null
+  resetsAt: number | null
+  /** True for the window the route was ranked by. */
+  ranked: boolean
+}
+
 export interface RoutePreviewRequest {
   tier?: Tier
   needs?: { coding: Level; agentic: Level; reasoning: Level }
@@ -384,14 +406,23 @@ export interface RoutePreview {
   warnings: string[]
   alternatives: RouteOption[]
   skipped: { agent: string | null; model: string | null; reason: string | null }[]
-  /** The route's score on each kind of work, beside the lowest score the request accepts (`cut`). */
-  scores: { axis: string; score: number | null; band: string | null; cut: number | null }[]
+  /**
+   * The route's score on each kind of work, beside the lowest score the request accepts (`cut`)
+   * and how firm the score is (`evidence`: measured, partial, estimated, assumed or unranked).
+   */
+  scores: { axis: string; score: number | null; band: string | null; cut: number | null; evidence: string | null }[]
   /** How the route was chosen, when the answer says: by OrcaCompass's own rule, or by the person's preference. */
   how: 'automatic' | 'preferred' | null
-  /** The usage window the route was ranked by, and how full it would be with this worker. */
-  window: { name: string; windowMinutes: number | null; prospective: number | null } | null
+  /** Every usage window the route draws on, in OrcaCompass's order. */
+  limits: RouteLimit[]
+  /** The price behind the cost tier, in dollars per million tokens, and where it comes from. */
+  price: { blended: number | null; source: string | null } | null
   /** The effort the worker would run at. */
   effort: string | null
+  /** What the effort follows from: the demand asked, OrcaCompass's policy, and how it reaches the worker. */
+  effortFrom: { demand: string | null; policy: string | null; applied: string | null } | null
+  /** What OrcaCompass says in sentences only, without its leading word: about the request, its selection and the runner-up. */
+  said: { needs: string | null; selection: string | null; next: string | null }
   /** Reasons the panel has no row for, in OrcaCompass's words. */
   notes: string[]
   options: { kind: string; text: string }[]

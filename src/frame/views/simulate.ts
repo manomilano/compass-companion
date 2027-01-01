@@ -1,10 +1,10 @@
 // P2: what OrcaCompass would answer to a route request, asked the way an orchestrating agent asks.
 // Every request here is a dry run: nothing can launch a worker or hold quota.
-import { DEMANDS, LEVELS, type Demand, type Level, type RouteOption, type RoutePreview, type RoutePreviewRequest } from '../../shared/types.ts'
+import { DEMANDS, LEVELS, type Demand, type Level, type RouteLimit, type RouteOption, type RoutePreview, type RoutePreviewRequest } from '../../shared/types.ts'
 import type { App } from '../app.ts'
 import { orUnknown, percent, score, windowLabel } from '../format.ts'
 import { h, type VNode } from '../vnode.ts'
-import { actions, badge, button, callout, costBars, costWord, disclosure, failureNote, keyValues, muted, relative, skeleton, table } from './parts.ts'
+import { actions, badge, button, callout, costBars, costWord, countdown, details, docLink, failureNote, keyValues, muted, relative, skeleton, table } from './parts.ts'
 
 const WORD: Record<string, string> = { min: 'Min', low: 'Low', mid: 'Mid', high: 'High', top: 'Top', default: 'Auto' }
 const LEVEL_CHOICES = LEVELS.map((level) => ({ value: level as string, label: WORD[level] ?? level }))
@@ -59,38 +59,98 @@ function places(options: RouteOption[]): VNode {
 }
 
 const AXIS_WORD: Record<string, string> = { coding: 'Coding', agentic: 'Agentic', reasoning: 'Reasoning' }
+const DOCS = 'https://manomilano.github.io/orca-compass/tiers-and-routing.html'
+/** The parts of OrcaCompass's documentation that explain what this section shows. */
+const DOC_LINKS = { ranking: `${DOCS}#ranking-covering-routes`, pace: `${DOCS}#pace-score`, preference: `${DOCS}#preferences-pins` }
+const APPLIED: Record<string, string> = { flag: 'set with the effort flag', 'model-id': 'set through the model id', 'provider-default': 'left to the agent' }
+const PRICE_SOURCE: Record<string, string> = { price: 'maker price', override: 'your override' }
+
+const sub = (...kids: (string | VNode | null)[]): VNode => h('span', { class: 'kv-sub' }, ...kids)
+const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
+const points = (value: number): string => `${score(value)}%`
+const signed = (value: number): string => `${value >= 0 ? '+' : ''}${score(value)}`
+
+/** One usage window the route draws on: the total first, then what it is made of, then its standing. */
+function limitRow(limit: RouteLimit, view: RoutePreview, now: number) {
+  const parts = [
+    limit.reported !== null ? `${points(limit.reported)} reported` : null,
+    limit.reserved ? `${points(limit.reserved)} held${limit.workers ? ` by ${limit.workers} ${limit.workers === 1 ? 'worker' : 'workers'}` : ''}` : null,
+    limit.buffer !== null ? `${points(limit.buffer)} for this worker` : null
+  ].filter((part): part is string => part !== null)
+  const reset = limit.resetsAt !== null ? countdown(limit.resetsAt, now) : null
+  const standing: (string | VNode)[] = [
+    ...(limit.score !== null ? [`Pace score ${signed(limit.score)}`] : []),
+    ...(limit.elapsed !== null ? [`${points(limit.elapsed)} of the window gone`] : []),
+    ...(reset ? [h('span', null, 'resets in ', reset)] : []),
+    ...(limit.ranked && view.limits.length > 1 ? ['ranked by this limit'] : [])
+  ]
+  return {
+    label: windowLabel(limit, view.pick?.agent ?? undefined),
+    value: [
+      limit.prospective === null ? 'Usage unknown' : `${percent(limit.prospective)} with this worker`,
+      parts.length > 1 ? sub(parts.join(' + ')) : null,
+      standing.length ? sub(...standing.flatMap((part, index) => (index ? [' · ', part] : [part]))) : null
+    ],
+    hint: 'A limit this route draws on: how full it would be once this worker is counted, what that is made of, and where the limit stands'
+  }
+}
 
 /**
- * Why the route won, as the few facts that decided it: its score against what the request needs,
- * how full its limit would be, its cost and its effort. OrcaCompass's own sentences carry the same
- * facts inside its quota arithmetic, which nobody reads; only a reason with no row here is quoted.
+ * Why the route won. Every figure OrcaCompass gives is here, under the name of what it measures:
+ * its own reasons are single lines of quota arithmetic that carry the same figures unlabelled.
+ * What it says in a sentence only is quoted under a label, and a reason with no row is quoted last.
  */
-function why(view: RoutePreview): VNode[] {
+function why(app: App, view: RoutePreview): VNode[] {
   const rule =
     view.how === 'automatic'
       ? 'OrcaCompass takes the limit with the most room left, then the cheapest model on it that is strong enough.'
       : view.how === 'preferred'
         ? 'You set this route as your preference for this kind of job.'
         : null
-  const used = view.window?.prospective ?? view.pick?.prospective ?? null
+  const usedAlone = view.limits.length === 0 ? (view.pick?.prospective ?? null) : null
+  const price = view.price
+  const from = view.effortFrom
+  const effortWords = from ? [from.demand ? `from ${from.demand} demand` : null, from.policy ? `${from.policy} policy` : null, from.applied ? (APPLIED[from.applied] ?? from.applied) : null].filter(Boolean) : []
   const rows = [
     ...view.scores
       .filter((item) => item.score !== null || item.cut !== null)
       .map((item) => {
         const short = item.score !== null && item.cut !== null && item.score < item.cut
         const value = item.score === null ? 'No score' : score(item.score)
+        const needed = item.cut === null ? value : `${value} · ${short ? 'below the' : 'needs'} ${score(item.cut)}${short ? ' needed' : ''}`
         return {
           label: AXIS_WORD[item.axis] ?? item.axis,
-          value: item.cut === null ? value : h('span', { class: short ? 'warn-text' : undefined }, `${value} · ${short ? 'below the' : 'needs'} ${score(item.cut)}${short ? ' needed' : ''}`),
-          hint: 'The model’s score for this kind of work, and the lowest score the request accepts'
+          value: h('span', { class: short ? 'warn-text' : undefined }, needed, item.evidence ? ` · ${item.evidence}` : null),
+          hint: 'The model’s score for this kind of work, the lowest score the request accepts, and how firm the score is'
         }
       }),
-    // Two short lines: one long one breaks in the middle of the window's name.
-    ...(used !== null ? [{ label: 'Usage', value: [`${percent(used)} with this worker`, view.window ? h('span', { class: 'kv-sub' }, `of ${windowLabel(view.window, view.pick?.agent ?? undefined)}`) : null], hint: 'How full the limit it was ranked by would be once this worker is counted' }] : []),
-    ...(view.costTier ? [{ label: 'Cost', value: [costBars(view.costTier), ' ', costWord(view.costTier)] }] : []),
-    ...(view.effort ? [{ label: 'Effort', value: view.effort.charAt(0).toUpperCase() + view.effort.slice(1) }] : [])
+    ...view.limits.map((limit) => limitRow(limit, view, app.state.now)),
+    ...(usedAlone !== null ? [{ label: 'Usage', value: `${percent(usedAlone)} with this worker` }] : []),
+    ...(view.costTier
+      ? [
+          {
+            label: 'Cost',
+            value: [
+              costBars(view.costTier),
+              ' ',
+              costWord(view.costTier),
+              price && (price.blended !== null || price.source) ? sub([price.blended !== null ? `$${price.blended.toFixed(2)} per million tokens, blended` : null, price.source ? (PRICE_SOURCE[price.source] ?? price.source) : null].filter(Boolean).join(' · ')) : null
+            ]
+          }
+        ]
+      : []),
+    ...(view.effort ? [{ label: 'Effort', value: [capital(view.effort), effortWords.length ? sub(effortWords.join(' · ')) : null] }] : []),
+    ...(view.said.needs ? [{ label: 'Request', value: view.said.needs, hint: 'The needs OrcaCompass read, and how many routes could take the job' }] : []),
+    ...(view.said.selection ? [{ label: 'Selection', value: view.said.selection, hint: 'How OrcaCompass describes its choice' }] : []),
+    ...(view.said.next ? [{ label: 'Next best', value: view.said.next, hint: 'The route OrcaCompass would take after this one' }] : [])
   ]
-  return [rule ? muted(rule) : null, rows.length ? keyValues(rows, 'Why this route') : null, ...view.notes.map((note) => muted(note))].filter((node): node is VNode => node !== null)
+  const links = view.how === 'preferred' ? [docLink(app, 'Preferences', DOC_LINKS.preference)] : [docLink(app, 'How routes are ranked', DOC_LINKS.ranking), ...(view.limits.some((limit) => limit.score !== null) ? [docLink(app, 'Pace score', DOC_LINKS.pace)] : [])]
+  return [
+    rule ? muted(rule) : null,
+    rows.length ? keyValues(rows, 'Why this route') : null,
+    ...view.notes.map((note) => muted(note)),
+    h('p', { class: 'links' }, 'OrcaCompass docs:', ...links)
+  ].filter((node): node is VNode => node !== null)
 }
 
 function answer(app: App, view: RoutePreview, asked: RoutePreviewRequest | null, changed: boolean): VNode {
@@ -118,22 +178,27 @@ function answer(app: App, view: RoutePreview, asked: RoutePreviewRequest | null,
     view.unexpectedReservation ? callout('danger', 'This dry run reported a reservation', h('p', null, 'That should never happen. Check `orcacompass status` and report it to OrcaCompass.')) : null,
     view.warnings.map((warning) => callout('warning', null, h('p', null, warning))),
     view.options.map((option) => h('p', null, h('strong', null, option.kind), ' ', option.text)),
-    view.pick && why(view).length ? disclosure(app, 'simulate.why', 'Why this route', () => why(view)) : null,
-    view.skipped.length
-      ? disclosure(app, 'simulate.out', 'Left out', () =>
-          table({
-            label: 'Left out and why',
-            columns: [
-              { key: 'what', label: 'Agent or model', class: 'mono' },
-              { key: 'reason', label: 'Reason' }
-            ],
-            rows: view.skipped.map((item, index) => ({ key: String(index), cells: { what: [item.agent, item.model].filter(Boolean).join(' · ') || 'Unknown', reason: item.reason ?? 'No reason given' } })),
-            scroll: true
-          }),
-          false,
-          { text: String(view.skipped.length), tone: 'set' }
-        )
-      : null
+    // More detail, for whoever wants it: two small labels, not two more sections.
+    details(app, [
+      view.pick ? { id: 'simulate.why', title: 'Why this route', body: () => why(app, view) } : null,
+      view.skipped.length
+        ? {
+            id: 'simulate.out',
+            title: 'Left out',
+            count: view.skipped.length,
+            body: () =>
+              table({
+                label: 'Left out and why',
+                columns: [
+                  { key: 'what', label: 'Agent or model', class: 'mono' },
+                  { key: 'reason', label: 'Reason' }
+                ],
+                rows: view.skipped.map((item, index) => ({ key: String(index), cells: { what: [item.agent, item.model].filter(Boolean).join(' · ') || 'Unknown', reason: item.reason ?? 'No reason given' } })),
+                scroll: true
+              })
+          }
+        : null
+    ])
   )
 }
 

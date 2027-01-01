@@ -28,7 +28,7 @@ when you pick them yourself. Review the agents, scope, target and exact commands
 | Tab | What you get |
 | --- | --- |
 | **Agents** | Routing agents first, with usage and resets. An agent with separate limits for separate models shows one figure per group of models. Select an agent for all its windows. Missing readings say *Unknown*. Quieter rows explain why an agent is unavailable. |
-| **Models** | Every model your agents can run, strongest first as OrcaCompass ranks them for **Coding**, **Agentic** or **Reasoning** work, with its tier from Light to Frontier. Search by model, agent or tier. Select a model for all three scores. **Simulate a route request** sends OrcaCompass the rating an orchestrating agent would send (coding, agentic, reasoning and effort) as a dry run, and shows the route it would get with today’s usage. |
+| **Models** | Every model your agents can run, strongest first as OrcaCompass ranks them for **Coding**, **Agentic** or **Reasoning** work, with its tier from Light to Frontier. Search by model, agent or tier. Select a model for all three scores. **Simulate a route request** sends OrcaCompass the rating an orchestrating agent would send (coding, agentic, reasoning and effort) as a dry run, and shows the route it would get with today’s usage. **Why this route** and **Left out** open the figures behind the answer, with links to the part of OrcaCompass’s documentation that explains them. |
 | **Workers** | The workers Orca launched, in progress and ended: each request with the project it worked in. Select a worker for the whole text of its task, the project path, the session that orchestrated it, and the agent, model and effort it ran with. |
 | **Setup** | The focused project or computer-wide scope, CLI version and Skill coverage, then the settings: agents, favorites by tier, a usage limit and blocked models. Two more questions, each with its answer in the title, hold accounts with unknown usage and release checks, and **Reset routing preferences** sits below them. An edit is a draft: while it is not saved, a bar stays at the bottom of every tab with the number of changes, **Save** and **Discard**, and the Setup tab carries a dot. The bar opens to show what changed. **Is OrcaCompass installed correctly?** explains the CLI and the Skill, lists each with its version, folder and state, and holds the agent inventory, installing for another agent, and updating or reinstalling a single copy. |
 
@@ -53,7 +53,8 @@ pick differently because its needs and your preferences also matter.
 - Opening the panel contacts no network service. The panel checks npm for releases only when you press
   **Check for updates** or **Check CLI release** under **Is OrcaCompass installed correctly?**. Status and dry runs use cached
   or bundled model evidence. Listing agents and preparing Skill changes can run npx, which
-  may contact npm. Confirmed installs, repairs and updates can download packages.
+  may contact npm. Confirmed installs, repairs and updates can download packages. A documentation
+  link opens in your browser only when you press it.
 - It does not route, score, compute quota or validate preferences itself. Those stay in
   OrcaCompass; the plugin runs a fixed set of OrcaCompass commands and validates their JSON.
 - It never writes the OrcaCompass config file. Settings are saved through the CLI, which keeps

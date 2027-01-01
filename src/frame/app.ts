@@ -59,6 +59,11 @@ export interface Bridge {
   onWorkspaceChanged(handler: (context: WorkspaceContext) => void): void
   /** Puts text on the clipboard; false when the page is not allowed to. Absent where there is none. */
   copy?(text: string): Promise<boolean>
+  /**
+   * Opens a web page in the person's browser, from their own press. Orca may ask them first, and
+   * they may say no. Absent where Orca has no browser to hand the page to.
+   */
+  open?(url: string): Promise<'opened' | 'cancelled' | 'failed'>
 }
 
 export interface State {
@@ -84,6 +89,8 @@ export interface State {
   checkNote: string | null
   /** What became of the last press on a Copy button. */
   copyNote: string | null
+  /** A documentation page the browser could not be opened for. */
+  linkFailed: string | null
   checkedAt: number | null
 
   capabilities: Capabilities | null
@@ -217,6 +224,7 @@ export class App {
       confirmCheck: false,
       checkNote: null,
       copyNote: null,
+      linkFailed: null,
       checkedAt: null,
       capabilities: null,
       overview: null,
@@ -427,6 +435,23 @@ export class App {
       done = false
     }
     this.set({ copyNote: done ? 'Copied. Paste it to your coding agent.' : 'Could not copy from here. Select the text above and copy it.' })
+  }
+
+  /** Whether a link can be handed to the person's browser from here. */
+  get opensLinks(): boolean {
+    return this.bridge.open !== undefined
+  }
+
+  /** Opens a documentation page. A page that could not be opened is kept, to be shown as text. */
+  async openLink(url: string): Promise<void> {
+    let result: 'opened' | 'cancelled' | 'failed' = 'failed'
+    try {
+      result = (await this.bridge.open?.(url)) ?? 'failed'
+    } catch {
+      result = 'failed'
+    }
+    // Saying no to Orca's question is an answer, not a failure.
+    this.set({ linkFailed: result === 'failed' ? url : null })
   }
 
   /** Opens the by-hand controls where the Skill can be reinstalled for one agent. */

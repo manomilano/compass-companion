@@ -398,14 +398,17 @@ test('a route preview is always marked as a preview and keeps what the CLI repor
     { agent: null, model: 'orphan-model', reason: null }
   ])
   assert.deepEqual(view.scores, [
-    { axis: 'coding', score: 60, band: 'daily', cut: null },
-    { axis: 'agentic', score: null, band: 'daily', cut: null },
-    { axis: 'reasoning', score: null, band: null, cut: null }
+    { axis: 'coding', score: 60, band: 'daily', cut: null, evidence: null },
+    { axis: 'agentic', score: null, band: 'daily', cut: null, evidence: null },
+    { axis: 'reasoning', score: null, band: null, cut: null, evidence: null }
   ])
   // Nothing says how it was chosen or which window ranked it: those stay unknown, and a reason
   // with no row of its own is kept as a note.
   assert.equal(view.how, null)
-  assert.equal(view.window, null)
+  assert.deepEqual(view.limits, [])
+  assert.equal(view.price, null)
+  assert.equal(view.effortFrom, null)
+  assert.deepEqual(view.said, { needs: null, selection: null, next: null })
   assert.equal(view.effort, 'mid')
   assert.deepEqual(view.notes, ['sample reason', 'second reason'])
   assert.deepEqual(view.options, [
@@ -424,17 +427,18 @@ test('a route preview says why in fields: the needed scores, the window it was r
         status: 'ok',
         tier: 'standard',
         route: { agent: 'example-agent', model: 'sample-model', effort: null },
-        effort: { resolved: 'medium', applied: 'model-id' },
+        effort: { resolved: 'medium', demand: 'mid', policy: 'balanced', applied: 'model-id' },
         quota: {
           binding: 'example-agent:abc:bucket:sample models',
           prospective: 11,
           buckets: [
             { id: 'example-agent:abc:bucket:sample models 5h', pool: 'bucket:Sample Models 5h', windowMinutes: 300, prospective: 4 },
-            { id: 'example-agent:abc:bucket:sample models', pool: 'bucket:Sample Models', windowMinutes: 10_080, prospective: 11 },
-            'text'
+            { id: 'example-agent:abc:bucket:sample models', pool: 'bucket:Sample Models', windowMinutes: 10_080, reported: 7, reserved: 2.5, workers: 1, buffer: 1.5, prospective: 11, elapsed: 74.4, score: 64.9, resetsAt: 5_000 },
+            'text',
+            { id: 'example-agent:abc:nameless', prospective: 3 }
           ]
         },
-        quality: { axes: { coding: { score: 75.5, band: 'advanced', cut: 72 }, agentic: { score: 81.6, cut: '70' } } },
+        quality: { cost: { tier: 'standard', blended: 3, source: 'price' }, axes: { coding: { score: 75.5, band: 'advanced', cut: 72, evidence: 'measured' }, agentic: { score: 81.6, cut: '70' } } },
         reasons,
         ...extra
       },
@@ -453,12 +457,24 @@ test('a route preview says why in fields: the needed scores, the window it was r
     'skipped: quiet-agent (excluded by config)'
   ])
   assert.equal(automatic.how, 'automatic')
-  assert.deepEqual(automatic.window, { name: 'bucket:Sample Models', windowMinutes: 10_080, prospective: 11 })
+  // Every window the route draws on, each with its own figures; the one it was ranked by is marked.
+  assert.deepEqual(automatic.limits, [
+    { name: 'bucket:Sample Models 5h', windowMinutes: 300, reported: null, reserved: null, workers: null, buffer: null, prospective: 4, elapsed: null, score: null, resetsAt: null, ranked: false },
+    { name: 'bucket:Sample Models', windowMinutes: 10_080, reported: 7, reserved: 2.5, workers: 1, buffer: 1.5, prospective: 11, elapsed: 74.4, score: 64.9, resetsAt: 5_000, ranked: true }
+  ])
+  assert.deepEqual(automatic.price, { blended: 3, source: 'price' })
+  assert.deepEqual(automatic.effortFrom, { demand: 'mid', policy: 'balanced', applied: 'model-id' })
+  // What is only said in a sentence is kept in OrcaCompass's words, without its leading word.
+  assert.deepEqual(automatic.said, {
+    needs: 'coding=mid agentic=mid reasoning=mid; eligible routes: 10 across all cost tiers',
+    selection: 'quota bucket example-agent Sample Models has pace score +64.91',
+    next: 'example-agent other-model (Sample Models 11.5% prospective)'
+  })
   // The effort comes from the answer even when the route carries it inside the model id.
   assert.equal(automatic.effort, 'medium')
   assert.deepEqual(automatic.scores, [
-    { axis: 'coding', score: 75.5, band: 'advanced', cut: 72 },
-    { axis: 'agentic', score: 81.6, band: null, cut: null }
+    { axis: 'coding', score: 75.5, band: 'advanced', cut: 72, evidence: 'measured' },
+    { axis: 'agentic', score: 81.6, band: null, cut: null, evidence: null }
   ])
   // Only the line the panel has no row for is left to quote; the full list is kept as reported.
   assert.deepEqual(automatic.notes, ['sample-agent: a note no row covers'])
@@ -467,9 +483,10 @@ test('a route preview says why in fields: the needed scores, the window it was r
   const preferred = answer(['example-agent sample-model: Sample Models 7% reported', 'preferred route, available'])
   assert.equal(preferred.how, 'preferred')
   assert.deepEqual(preferred.notes, [])
-  // A window the answer does not name is not guessed from the others.
-  assert.equal(answer([], { quota: { binding: 'example-agent:abc:gone', buckets: [{ id: 'example-agent:abc:other', pool: 'weekly' }] } }).window, null)
-  assert.equal(answer([], { quota: { buckets: [{ pool: 'weekly' }] } }).window, null)
+  // A window is only marked as the one ranked by when the answer names it.
+  assert.deepEqual(answer([], { quota: { binding: 'example-agent:abc:gone', buckets: [{ id: 'example-agent:abc:other', pool: 'weekly' }] } }).limits.map((limit) => limit.ranked), [false])
+  assert.deepEqual(answer([], { quota: { buckets: [{ pool: 'weekly' }] } }).limits.map((limit) => limit.ranked), [false])
+  assert.equal(answer([], { quality: { cost: { tier: 'standard' } } }).price, null)
 })
 
 test('a dry run that comes back with a reservation is flagged', () => {
@@ -493,8 +510,11 @@ test('a preview with no route has no pick and no invented numbers', () => {
     skipped: [],
     scores: [],
     how: null,
-    window: null,
+    limits: [],
+    price: null,
     effort: null,
+    effortFrom: null,
+    said: { needs: null, selection: null, next: null },
     notes: [],
     options: [],
     evidenceSource: null,

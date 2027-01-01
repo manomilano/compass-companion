@@ -422,10 +422,40 @@ test('Models: the simulator sends the rating an orchestrator would, as a dry run
     const parts = rows ? walk(rows).filter((node) => node.tag === 'dt' || node.tag === 'dd').map((node) => textOf(node).trim()) : []
     return parts.filter((_, index) => index % 2 === 0).map((label, index) => `${label}: ${parts[index * 2 + 1]}`)
   }
-  assert.deepEqual(reasons(), ['Coding: 63.6 · needs 55', 'Agentic: 58.2 · needs 50', 'Reasoning: 71 · needs 60', 'Usage: 41.5% with this workerof Weekly', 'Cost: Economy', 'Effort: Low'])
+  assert.deepEqual(reasons(), [
+    // Each score with what the request needs and how firm it is.
+    'Coding: 63.6 · needs 55 · measured',
+    'Agentic: 58.2 · needs 50 · partial',
+    'Reasoning: 71 · needs 60',
+    // Every limit the route draws on: the total, what it is made of, and where the limit stands.
+    'Session: 11.5% with this worker10% reported + 1.5% for this workerPace score +90 · resets in 3 h',
+    'Weekly: 41.5% with this worker38% reported + 2% held by 1 worker + 1.5% for this workerPace score +20.3 · 60.3% of the window gone · resets in 1 d 19 h · ranked by this limit',
+    'Cost: Economy$0.80 per million tokens, blended · maker price',
+    'Effort: Lowfrom low demand · balanced policy · set with the effort flag',
+    // What OrcaCompass only says in a sentence, in its words.
+    'Request: coding=low agentic=low reasoning=low; eligible routes: 4 across all cost tiers',
+    'Selection: Synthetic selection: the sample window has the best pace score.',
+    'Next best: sample-coder sample-model-2 (synthetic runner-up)'
+  ])
   assert.ok(panel.sees('OrcaCompass takes the limit with the most room left, then the cheapest model on it that is strong enough.'))
   assert.ok(!panel.sees(/Synthetic reason: the sample model meets every need/), 'a reason with a row of its own is not quoted')
+
+  // The documentation opens from a press, at the part that explains this section.
+  assert.deepEqual(panel.opened, [])
+  await panel.press('How routes are ranked ↗')
+  await panel.press('Pace score ↗')
+  assert.deepEqual(panel.opened, ['https://manomilano.github.io/orca-compass/tiers-and-routing.html#ranking-covering-routes', 'https://manomilano.github.io/orca-compass/tiers-and-routing.html#pace-score'])
+
+  // Both are small labels in one row, and both can be open at once.
+  const chips = () => walk(panel.tree()).filter((node) => node.tag === 'button' && /\bchip-more\b/.test(String(node.props.class))).map((node) => [textOf(node), node.props['aria-expanded']])
+  assert.deepEqual(chips(), [['Why this route', 'true'], ['Left out1', 'false']])
+  assert.ok(!walk(panel.tree()).some((node) => node.props.class === 'disclosure-toggle' && /^(Why this route|Left out)/.test(textOf(node))), 'neither is a full-width section')
+  await panel.press('Left out 1')
+  assert.deepEqual(chips(), [['Why this route', 'true'], ['Left out1', 'true']])
+  assert.ok(walk(panel.tree()).some((node) => node.tag === 'table' && node.props['aria-label'] === 'Left out and why'))
+  await panel.press('Left out 1')
   await panel.press('Why this route')
+  assert.deepEqual(chips(), [['Why this route', 'false'], ['Left out1', 'false']])
 
   // A changed request marks the answer as out of date until it is asked again.
   assert.ok(!panel.sees(/changed since this answer/))
@@ -448,24 +478,48 @@ test('Models: why a route won says a preference, a score that falls short, and a
     await panel.press('Why this route')
     return panel
   }
-  const preferred = await asked({ how: 'preferred', scores: [{ axis: 'coding', score: 48, band: 'daily', cut: 55 }, { axis: 'agentic', score: null, band: null, cut: 50 }], window: null, effort: null, notes: ['Synthetic note: a reason this panel has no row for.'] })
+  const preferred = await asked({ how: 'preferred', scores: [{ axis: 'coding', score: 48, band: 'daily', cut: 55, evidence: 'estimated' }, { axis: 'agentic', score: null, band: null, cut: 50, evidence: null }], limits: [], price: null, effort: null, effortFrom: null, said: { needs: null, selection: null, next: null }, notes: ['Synthetic note: a reason this panel has no row for.'] })
   assert.ok(preferred.sees('You set this route as your preference for this kind of job.'))
   assert.ok(!preferred.sees(/most room left/))
-  assert.ok(preferred.sees('48 · below the 55 needed'))
+  assert.ok(preferred.sees('48 · below the 55 needed · estimated'))
   assert.ok(preferred.sees('No score · needs 50'))
-  // Without the window it was ranked by, the usage is still the route's own figure.
+  // Without the windows it draws on, the usage is still the route's own figure.
   assert.ok(preferred.sees('41.5% with this worker'))
-  assert.ok(!preferred.sees(/of Weekly/))
-  assert.ok(!preferred.sees('Effort'.concat(':')))
+  assert.ok(!preferred.sees(/Pace score|per million|Request|Selection|Next best/))
   assert.ok(preferred.sees('Synthetic note: a reason this panel has no row for.'))
+  // A preference is explained by the part of the documentation about preferences.
+  await preferred.press('Preferences ↗')
+  assert.deepEqual(preferred.opened, ['https://manomilano.github.io/orca-compass/tiers-and-routing.html#preferences-pins'])
 
   // How it was chosen is not reported: the rule is not claimed.
   const silent = await asked({ how: null, previewedAt: overview().fetchedAt + 20_000 })
   assert.ok(!silent.sees(/most room left|your preference/))
-  assert.ok(silent.sees('63.6 · needs 55'))
+  assert.ok(silent.sees('63.6 · needs 55 · measured'))
   // An answer read after the page's last clock tick was not given in the future.
   assert.ok(silent.sees(/Answered just now/))
   assert.ok(!silent.sees(/in a moment/))
+
+  // Where Orca has no browser to open, or the page did not open, the address is there to copy.
+  const withBrowser = async (browser: 'failed' | 'cancelled' | null) => {
+    const panel = await open({ tab: 'models', browser, requests: { 'compass.overview': ok(overview()), 'route.preview': ok(routePreview('ok')) } })
+    await panel.press(SIMULATOR)
+    await panel.press('Ask OrcaCompass')
+    await panel.press('Why this route')
+    return panel
+  }
+  const address = 'manomilano.github.io/orca-compass/tiers-and-routing.html#ranking-covering-routes'
+  const none = await withBrowser(null)
+  assert.equal(none.button('How routes are ranked ↗'), null)
+  assert.ok(none.sees(address))
+  const failed = await withBrowser('failed')
+  assert.ok(!failed.sees(address))
+  await failed.press('How routes are ranked ↗')
+  assert.ok(failed.sees(address))
+  // Saying no to Orca's question is not a failure: the link stays a link.
+  const refused = await withBrowser('cancelled')
+  await refused.press('How routes are ranked ↗')
+  assert.ok(refused.button('How routes are ranked ↗'))
+  assert.ok(!refused.sees(address))
 })
 
 test('Models: a simulated answer names at most three routes, and none that cannot take the job', () => {

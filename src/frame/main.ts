@@ -8,6 +8,13 @@ const bridge: Bridge = {
   request: (name, input, timeoutMs) => orca.plugin.request(name as never, input as never, { timeoutMs }) as never,
   readContext: async () => (orca.host.has('workspace.readContext') ? ((await orca.host.call('workspace.readContext', {})) as WorkspaceContext) : null),
   onWorkspaceChanged: (handler) => void orca.on('workspace.changed', (payload) => handler((payload as { context?: WorkspaceContext }).context ?? null)),
+  // Only Orca's desktop app can hand a page to the browser, and only from a press in this page.
+  open: orca.shell
+    ? async (url) => {
+        const answer = await orca.shell!.openExternal(url)
+        return answer.opened ? 'opened' : answer.reason === 'cancelled' ? 'cancelled' : 'failed'
+      }
+    : undefined,
   copy: async (text) => {
     try {
       await navigator.clipboard.writeText(text)

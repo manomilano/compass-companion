@@ -136,6 +136,44 @@ export function disclosure(app: App, id: string, title: string, body: () => Kids
   )
 }
 
+/**
+ * Further detail behind small labels: a row of chips, each opening its part below the row. For
+ * what most people never open, where a full-width section would outweigh the answer above it.
+ */
+export function details(app: App, items: ({ id: string; title: string; count?: number; body: () => Kids } | null)[]): VNode | null {
+  const shown = items.filter((item) => item !== null)
+  if (!shown.length) return null
+  const open = shown.filter((item) => app.isOpen(item.id))
+  return h(
+    'div',
+    { class: 'details' },
+    h(
+      'div',
+      { class: 'filters' },
+      shown.map((item) =>
+        h(
+          'button',
+          { type: 'button', class: 'chip chip-more', 'aria-expanded': String(app.isOpen(item.id)), 'aria-label': item.count === undefined ? undefined : `${item.title} ${item.count}`, onclick: () => app.toggle(item.id) },
+          item.title,
+          item.count === undefined ? null : h('span', { class: 'count' }, String(item.count)),
+          h('span', { class: 'caret', 'aria-hidden': 'true' })
+        )
+      )
+    ),
+    // With both open, each part says which it is.
+    open.map((item) => h('section', { class: 'details-body', 'aria-label': item.title }, open.length > 1 ? h('h4', { class: 'kv-caption' }, item.title) : null, item.body()))
+  )
+}
+
+/**
+ * A page of OrcaCompass's documentation, opened in the person's browser from their press. Where
+ * Orca cannot open a browser, or the page did not open, the address is shown to copy instead.
+ */
+export function docLink(app: App, label: string, url: string): VNode {
+  if (!app.opensLinks || app.state.linkFailed === url) return h('span', { class: 'doc-address' }, `${label}: `, h('span', { class: 'mono' }, url.replace(/^https:\/\//, '')))
+  return h('button', { type: 'button', class: 'link', role: 'link', title: url, onclick: () => void app.openLink(url) }, label, h('span', { 'aria-hidden': 'true' }, ' ↗'))
+}
+
 export interface Column {
   key: string
   label: string

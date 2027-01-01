@@ -20,6 +20,8 @@ export interface Opened {
   sent: Sent[]
   /** Every text a Copy button put on the clipboard. */
   copied: string[]
+  /** Every page a link asked the browser for. */
+  opened: string[]
   /** Names of the requests sent so far, in order. */
   names(): string[]
   /** Inputs of every request with this name. */
@@ -69,9 +71,10 @@ export function deferred<T>(): { promise: Promise<T>; resolve(value: T): void; r
 
 const fits = (text: string, match: Match): boolean => (typeof match === 'string' ? text.trim() === match : match.test(text))
 
-export async function open(options: { requests?: Record<string, Answer>; tab?: string; workspaceId?: string | null; clipboard?: boolean } = {}): Promise<Opened> {
+export async function open(options: { requests?: Record<string, Answer>; tab?: string; workspaceId?: string | null; clipboard?: boolean; browser?: 'opened' | 'cancelled' | 'failed' | null } = {}): Promise<Opened> {
   const sent: Sent[] = []
   const copied: string[] = []
+  const opened: string[] = []
   const answers: Record<string, Answer> = {
     'install.state': healthyInstall(options.workspaceId ?? WORKSPACE_A),
     'compass.capabilities': capabilities(),
@@ -101,6 +104,15 @@ export async function open(options: { requests?: Record<string, Answer>; tab?: s
     onWorkspaceChanged: (handler) => {
       changed = handler
     },
+    // `browser: null` is an Orca without a browser to hand a page to.
+    ...(options.browser === null
+      ? {}
+      : {
+          open: async (url: string) => {
+            opened.push(url)
+            return options.browser ?? 'opened'
+          }
+        }),
     // A page that is refused the clipboard answers false.
     copy: async (text) => {
       if (options.clipboard === false) return false
@@ -151,6 +163,7 @@ export async function open(options: { requests?: Record<string, Answer>; tab?: s
     app,
     sent,
     copied,
+    opened,
     names: () => sent.map((item) => item.name),
     inputs: (name) => sent.filter((item) => item.name === name).map((item) => item.input),
     tree,
