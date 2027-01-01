@@ -35,7 +35,7 @@ import {
 } from './fixtures/views.ts'
 import { STATUS_INTERVAL, WORKERS_INTERVAL } from './frame/app.ts'
 import { patch } from './frame/dom.ts'
-import { poolGroup, windowLabel, workerStatus } from './frame/format.ts'
+import { poolGroup, timeLeft, windowLabel, workerStatus } from './frame/format.ts'
 import { orderedPools, usageGroups } from './frame/views/agents.ts'
 import { namesProject, statusCounts } from './frame/views/history.ts'
 import { fixRequest, installVerdict } from './frame/views/install.ts'
@@ -346,6 +346,39 @@ test('Agents: separate limits for separate models each show their own figure', a
   await panel.selectRows(AGENTS, ['example-agent'])
   for (const label of ['Sample/Other · 5h', 'Example · 5h', 'Example · Weekly', 'Sample/Other · Weekly']) assert.ok(panel.sees(label), label)
   assert.ok(!panel.sees(/Bucket:/i))
+})
+
+test('Agents: a reset is counted down in days and hours, under a column that says "Resets in"', async () => {
+  const MIN = 60_000
+  const HOUR = 60 * MIN
+  const left = (ms: number, short = false) => timeLeft(1_000_000 + ms, 1_000_000, short)
+  // Two units: "43 h" would hide that it is nearly two days, "1 h" that it is nearly two hours.
+  assert.equal(left(43 * HOUR), '1 d 19 h')
+  assert.equal(left(43 * HOUR, true), '1d 19h')
+  assert.equal(left(48 * HOUR), '2 d')
+  assert.equal(left(11 * 24 * HOUR + 20 * MIN), '11 d')
+  assert.equal(left(23 * HOUR + 40 * MIN), '23 h 40 min')
+  assert.equal(left(23 * HOUR + 40 * MIN, true), '23h 40m')
+  assert.equal(left(89 * MIN), '1 h 29 min')
+  assert.equal(left(3 * HOUR), '3 h')
+  assert.equal(left(25 * MIN, true), '25m')
+  // Days and hours never read "1 d 24 h".
+  assert.equal(left(47 * HOUR + 50 * MIN), '2 d')
+  for (const past of [0, 20_000, -5 * MIN]) assert.equal(left(past), null, String(past))
+
+  const data = overview()
+  const base = data.agents[0]!.usage!.pools[0]!
+  data.agents[0] = { ...data.agents[0]!, usage: { ...data.agents[0]!.usage!, pools: [{ ...base, name: 'weekly', resetsAt: data.fetchedAt + 43 * HOUR }, { ...base, name: 'session', resetsAt: data.fetchedAt - 5 * MIN }] } }
+  const panel = await open({ tab: 'overview', requests: { 'compass.overview': ok(data) } })
+  const table = walk(panel.tree()).find((node) => node.tag === 'table' && node.props['aria-label'] === 'Agents and usage')!
+  assert.deepEqual(walk(table).filter((node) => node.tag === 'th').map((node) => textOf(node)), ['Agent', 'State', 'Used', 'Resets in'])
+  const row = walk(table).find((node) => node.tag === 'tr' && node.props['data-row'] === 'example-agent')!
+  // The column holds the time alone: its title already says "in".
+  assert.deepEqual(walk(row).filter((node) => node.tag === 'time').map((node) => textOf(node)), ['1d 19h'])
+  await panel.selectRows('Agents and usage', ['example-agent'])
+  assert.ok(panel.sees('Resets in 1 d 19 h'))
+  // A reset time already behind the reading is not a countdown.
+  assert.ok(panel.sees('Reset was due 5 min ago'))
 })
 
 test('Models: the simulator sends the rating an orchestrator would, as a dry run, and shows the answer', async () => {

@@ -2,7 +2,7 @@
 // Status is always written out in words: colour alone never carries it.
 import type { Failure } from '../../shared/types.ts'
 import type { App } from '../app.ts'
-import { failureTitle, relativeLong, relativeShort, type Tone } from '../format.ts'
+import { failureTitle, relativeLong, timeLeft, type Tone } from '../format.ts'
 import { h, type Child, type VNode } from '../vnode.ts'
 
 type Kids = Child | number | null | undefined | false | Kids[]
@@ -66,9 +66,16 @@ export function skeleton(label: string, lines = 4): VNode {
 }
 
 /** A moment as words. The exact time is its tooltip. */
-export function relative(at: number, now: number, short = false): VNode {
+export function relative(at: number, now: number): VNode {
   const date = new Date(at)
-  return h('time', { datetime: date.toISOString(), title: date.toLocaleString() }, short ? relativeShort(at, now) : relativeLong(at, now))
+  return h('time', { datetime: date.toISOString(), title: date.toLocaleString() }, relativeLong(at, now))
+}
+
+/** The time left until a moment, with the moment itself for the pointer. Null once it has come. */
+export function countdown(at: number, now: number, short = false): VNode | null {
+  const left = timeLeft(at, now, short)
+  const date = new Date(at)
+  return left === null ? null : h('time', { datetime: date.toISOString(), title: date.toLocaleString() }, left)
 }
 
 export function keyValues(items: { label: string; value: Kids; mono?: boolean; hint?: string }[], label?: string): VNode {

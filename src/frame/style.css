@@ -230,9 +230,9 @@ tr[aria-selected=true] td:first-child { box-shadow: inset 2px 0 var(--primary); 
 .meter-high { --fill: var(--danger); }
 .meter::-webkit-progress-bar { background: color-mix(in srgb, var(--fg) 11%, transparent); }
 .meter::-webkit-progress-value { background: var(--fill); border-radius: 6px; }
-[aria-label="Agents and usage"] .name { width: 26%; }
-[aria-label="Agents and usage"] .wide { width: 16%; text-align: right; }
-[aria-label="Agents and usage"] .num { width: 34%; }
+[aria-label="Agents and usage"] .name { width: 24%; }
+[aria-label="Agents and usage"] .wide { width: 19%; text-align: right; white-space: nowrap; }
+[aria-label="Agents and usage"] .num { width: 33%; }
 [aria-label="Worker history"] th:first-child { width: 64%; }
 .table-scroll:has([aria-label="Models"]) { max-height: clamp(230px, 52vh, 620px); }
 [aria-label="Models"] th:first-child { width: 34%; }

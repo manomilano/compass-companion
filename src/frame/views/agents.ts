@@ -4,7 +4,7 @@ import type { AgentView, Overview, PoolView } from '../../shared/types.ts'
 import type { App } from '../app.ts'
 import { orUnknown, percent, poolGroup, shortReason, windowLabel, yesNo } from '../format.ts'
 import { h, type VNode } from '../vnode.ts'
-import { callout, disclosure, failureNote, keyValues, muted, relative, skeleton, table, unread } from './parts.ts'
+import { callout, countdown, disclosure, failureNote, keyValues, muted, relative, skeleton, table, unread } from './parts.ts'
 
 function poolUsed(pool: PoolView): number | null {
   return pool.effective ?? pool.reported
@@ -79,7 +79,8 @@ function poolView(pool: PoolView, agent: AgentView, data: Overview, now: number)
     h('div', { class: 'between' }, h('span', null, label), h('span', { class: 'muted' }, used === null ? 'Unknown' : `${percent(used)} used`, pool.stale ? ' · old reading' : '')),
     used === null ? null : meter(`${label} used`, used, data),
     pool.resetsAt !== null || held
-      ? muted(pool.resetsAt !== null ? ['Resets ', relative(pool.resetsAt, now)] : null, held ? `${pool.resetsAt !== null ? ' · ' : ''}${percent(pool.reserved)} held for running workers` : null)
+      ? // A reset time that has passed means the reading is older than the reset: say so, not "in".
+        muted(pool.resetsAt !== null ? (countdown(pool.resetsAt, now) ? ['Resets in ', countdown(pool.resetsAt, now)] : ['Reset was due ', relative(pool.resetsAt, now)]) : null, held ? `${pool.resetsAt !== null ? ' · ' : ''}${percent(pool.reserved)} held for running workers` : null)
       : null
   )
 }
@@ -143,7 +144,7 @@ export function agentsTab(app: App): VNode {
     const groups = usageGroups(agent)
     const single = groups.length === 1 ? groups[0]! : null
     if (groups.length > 1) split = true
-    const reset = (pool: PoolView) => (pool.resetsAt !== null ? relative(pool.resetsAt, now, true) : '—')
+    const reset = (pool: PoolView) => (pool.resetsAt !== null ? countdown(pool.resetsAt, now, true) ?? 'now' : '—')
     return {
       key: agent.id,
       quiet: !!reason,
@@ -179,7 +180,7 @@ export function agentsTab(app: App): VNode {
         { key: 'agent', label: 'Agent', class: 'name' },
         { key: 'state', label: 'State' },
         { key: 'used', label: 'Used', class: 'num' },
-        { key: 'resets', label: 'Resets', class: 'wide' }
+        { key: 'resets', label: 'Resets in', class: 'wide' }
       ],
       rows,
       mode: 'single',

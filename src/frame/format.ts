@@ -227,11 +227,15 @@ export function relativeLong(at: number, now: number): string {
   return delta > 0 ? `in ${count} ${unit}` : `${count} ${unit} ago`
 }
 
-/** The same moment for a narrow table cell: "5m", "in 3h". */
-export function relativeShort(at: number, now: number): string {
-  const delta = at - now
-  if (Math.abs(delta) < 45_000) return 'now'
-  const { count, unit } = span(Math.abs(delta))
-  const text = `${count}${unit === 'min' ? 'm' : unit}`
-  return delta > 0 ? `in ${text}` : text
+/**
+ * The time left until a moment, in its two largest units: "1 d 19 h", "4 h 40 min", "25 min".
+ * A countdown rounded to one unit hides most of a day ("43 h") or most of an hour. `short` is the
+ * same for a narrow table cell: "1d 19h". Null once the moment has come.
+ */
+export function timeLeft(at: number, now: number, short = false): string | null {
+  const minutes = Math.round((at - now) / 60_000)
+  if (minutes < 1) return null
+  const hours = Math.round(minutes / 60)
+  const parts: [number, string][] = minutes >= 1_440 ? [[Math.floor(hours / 24), 'd'], [hours % 24, 'h']] : [[Math.floor(minutes / 60), 'h'], [minutes % 60, short ? 'm' : 'min']]
+  return parts.filter(([count]) => count > 0).map(([count, unit]) => (short ? `${count}${unit}` : `${count} ${unit}`)).join(' ')
 }
