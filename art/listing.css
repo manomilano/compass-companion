@@ -51,9 +51,10 @@ h2 { font-size: 78px; line-height: 1.02; text-wrap: balance; }
   transform: rotate(-2deg);
   border: 3px solid var(--ink);
   background: var(--caption);
-  font: 700 22px/1.2 'Shantell Sans', 'Comic Sans MS', sans-serif;
+  font: 700 20px/1.2 'Shantell Sans', 'Comic Sans MS', sans-serif;
   letter-spacing: .04em;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 .lead { margin: 34px 0 0; font-size: 28px; line-height: 1.4; color: var(--slate); text-wrap: pretty; }
 .lead b { font-weight: 700; color: var(--ink); }

@@ -1,9 +1,9 @@
 # Compass Companion
 
-The OrcaCompass project’s own sidebar panel for Orca: a visual way to follow how OrcaCompass
-routes your workers, and to install, configure and maintain it without leaving the app.
+The official OrcaCompass sidebar for Orca: a visual way to follow how OrcaCompass routes your
+workers, and to install, configure and maintain it without leaving the app.
 
-![OrcaCompass Companion, a sidebar panel for Orca, beside two captures of it: the Agents tab with each agent’s usage, and a simulated route request.](assets/cover.png)
+![OrcaCompass Companion, the official OrcaCompass sidebar, beside two captures of it: the Workers tab with one worker opened, and a simulated route request.](assets/cover.png)
 
 Compass Companion is made by the OrcaCompass project. It is a community plugin: it is not part
 of Orca and is not endorsed by it. It is versioned separately from OrcaCompass.
@@ -18,7 +18,7 @@ OrcaCompass itself lives here:
 
 ## What it does
 
-The panel opens on **Agents** when the CLI is installed and **Setup** otherwise.
+The panel opens on **Workers** when the CLI is installed and **Setup** otherwise.
 The top bar keeps the installed version, status and **Refresh** for the open tab in view.
 **Check for updates** asks npm once for the latest release, which is the CLI and its Skill
 together; Skill copies are then compared with the Skill that CLI carries. If checks are off,
@@ -29,9 +29,9 @@ when you pick them yourself. Review the agents, scope, target and exact commands
 
 | Tab | What you get |
 | --- | --- |
-| **Agents** | Routing agents first, with usage and resets. An agent with separate limits for separate models shows one figure per group of models. Select an agent for all its windows. Missing readings say *Unknown*. Quieter rows explain why an agent is unavailable. |
-| **Models** | Every model your agents can run, strongest first as OrcaCompass ranks them for **Coding**, **Agentic** or **Reasoning** work, with its tier from Light to Frontier. Search by model, agent or tier. Select a model for all three scores. **Simulate a route request** sends OrcaCompass the rating an orchestrating agent would send (coding, agentic, reasoning and effort) as a dry run, and shows the route it would get with today’s usage. **Why this route** and **Left out** open the figures behind the answer, with links to the part of OrcaCompass’s documentation that explains them. |
 | **Workers** | The workers Orca launched, in progress and ended: each request with the project it worked in. Select a worker for the whole text of its task, the project path, the session that orchestrated it, and the agent, model and effort it ran with. |
+| **Models** | Every model your agents can run, strongest first as OrcaCompass ranks them for **Coding**, **Agentic** or **Reasoning** work, with its tier from Light to Frontier. Search by model, agent or tier. Select a model for all three scores. **Simulate a route request** sends OrcaCompass the rating an orchestrating agent would send (coding, agentic, reasoning and effort) as a dry run, and shows the route it would get with today’s usage. **Why this route** and **Left out** open the figures behind the answer, with links to the part of OrcaCompass’s documentation that explains them. |
+| **Agents** | Routing agents first, with usage and resets. An agent with separate limits for separate models shows one figure per group of models. Select an agent for all its windows. Missing readings say *Unknown*. Quieter rows explain why an agent is unavailable. |
 | **Setup** | The focused project or computer-wide scope, CLI version and Skill coverage, then the settings: agents, a favorite model per tier, a usage limit and blocked models. Two more questions, each with its answer in the title, hold accounts with unknown usage and release checks, and **Reset routing preferences** sits below them. An edit is a draft: while it is not saved, a bar stays at the bottom of every tab with the number of changes, **Save** and **Discard**, and the Setup tab carries a dot. The bar opens to show what changed. **Is OrcaCompass installed correctly?** explains the CLI and the Skill, lists each with its version, folder and state, and holds the agent inventory, installing for another agent, and updating or reinstalling a single copy. |
 
 The ranking is one `orcacompass ranking` read per axis, kept until you press Refresh. Its

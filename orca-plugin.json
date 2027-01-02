@@ -3,20 +3,20 @@
   "id": "compass-companion",
   "name": "Compass Companion",
   "version": "0.1.0",
-  "description": "The OrcaCompass project’s own panel for Orca. Follow how your workers are routed, see each agent’s usage, and install, update and tune OrcaCompass from the sidebar. OrcaCompass on GitHub: https://github.com/manomilano/orca-compass · Site: https://manomilano.github.io/orca-compass/",
+  "description": "The official OrcaCompass sidebar. Watch the workers Orca launched, compare ranked models, check every agent’s usage, and install, update and tune OrcaCompass without leaving Orca. OrcaCompass on GitHub: https://github.com/manomilano/orca-compass · Site: https://manomilano.github.io/orca-compass/",
   "repository": "https://github.com/manomilano/compass-companion",
   "homepage": "https://manomilano.github.io/orca-compass/",
   "license": "Apache-2.0",
   "icon": "assets/icon.png",
   "cover": {
     "path": "assets/cover.png",
-    "alt": "OrcaCompass Companion, a sidebar panel for Orca, beside two captures of it: the Agents tab with each agent’s usage, and a simulated route request."
+    "alt": "OrcaCompass Companion, the official OrcaCompass sidebar, beside two captures of it: the Workers tab with one worker opened, and a simulated route request."
   },
   "screenshots": [
     {
-      "path": "assets/screenshot-agents.png",
-      "alt": "The Agents tab with sample usage for four agents, beside the same tab with one agent opened to show each of its usage windows and when it resets.",
-      "caption": "Agents: usage and resets"
+      "path": "assets/screenshot-workers.png",
+      "alt": "The Workers tab with sample workers in progress, done, failed and stopped, beside one worker opened to show its task, agent, model, effort and project path.",
+      "caption": "Workers and what each was asked"
     },
     {
       "path": "assets/screenshot-models.png",
@@ -29,9 +29,9 @@
       "caption": "Simulate a route request"
     },
     {
-      "path": "assets/screenshot-workers.png",
-      "alt": "The Workers tab with sample workers in progress, done, failed and stopped, beside one worker opened to show its task, agent, model, effort and project path.",
-      "caption": "Workers and what each was asked"
+      "path": "assets/screenshot-agents.png",
+      "alt": "The Agents tab with sample usage for four agents, beside the same tab with one agent opened to show each of its usage windows and when it resets.",
+      "caption": "Agents: usage and resets"
     },
     {
       "path": "assets/screenshot-setup.png",
