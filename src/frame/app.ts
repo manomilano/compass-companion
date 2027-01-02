@@ -35,7 +35,8 @@ export const STATUS_INTERVAL = 5 * 60_000
 export const WORKERS_INTERVAL = 20_000
 /** What the Models table is ordered by. `score` strongest first is OrcaCompass's own order. */
 export type ModelSort = { by: 'score' | 'cost'; direction: 'ascending' | 'descending' }
-export const TAB_IDS = ['overview', 'models', 'history', 'setup'] as const
+/** In the order people reach for them: what is running, what could run it, who has room, and the settings. */
+export const TAB_IDS = ['history', 'models', 'overview', 'setup'] as const
 /** The section of the Models tab that simulates a route request. */
 export const SIMULATOR = 'models.simulate'
 /** The section of Setup where models are blocked; its list of models is the ranking's. */
@@ -208,7 +209,7 @@ export class App {
   constructor(bridge: Bridge, now: number) {
     this.bridge = bridge
     this.state = {
-      tab: 'overview',
+      tab: 'history',
       workspaceKey: 'unknown',
       now,
       open: {},
@@ -413,7 +414,7 @@ export class App {
       const rows = new Set(rowKeys(state))
       this.set({ installState: state, selected: this.state.selected.filter((key) => rows.has(key)) })
       if (this.state.capabilities?.cliVersion !== state.cli.installedVersion && !this.initial) void this.loadCapabilities()
-      if (this.initial) this.openTab(state.cli.status === 'missing' ? 'setup' : 'overview')
+      if (this.initial) this.openTab(state.cli.status === 'missing' ? 'setup' : 'history')
       // Setup was opened before this answer, or the CLI has just been installed.
       else if (this.state.tab === 'setup' && this.state.draft === null && !this.state.settingsBusy && state.cli.status !== 'missing') void this.loadSettings()
     } catch (error) {

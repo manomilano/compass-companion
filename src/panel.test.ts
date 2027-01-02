@@ -64,10 +64,11 @@ const MUTATING = ['install.check', 'install.plan', 'install.run', 'install.retry
 
 test('opening the panel only reads: no check, plan, run or save', async () => {
   const panel = await open()
-  assert.deepEqual(panel.names().sort(), ['compass.capabilities', 'compass.overview', 'install.state'])
+  // Workers opens first: its list, and the status whose routes the list joins.
+  assert.deepEqual(panel.names().sort(), ['compass.capabilities', 'compass.overview', 'history.read', 'install.state'])
   assert.deepEqual(panel.inputs('install.state'), [{ inventory: false }])
   assert.equal(panel.names().filter((name) => MUTATING.includes(name)).length, 0)
-  assert.equal(panel.app.state.tab, 'overview')
+  assert.equal(panel.app.state.tab, 'history')
 })
 
 test('the masthead names OrcaCompass, its version and one status in words', async () => {
@@ -1037,8 +1038,8 @@ test('tabs load their data once, and remember which one is selected', async () =
   const panel = await open({ requests: { 'compass.overview': ok(overview()), 'settings.read': ok(settingsSnapshot()) } })
   const asked = (name: string) => panel.names().filter((item) => item === name).length
   const selected = () => walk(panel.tree()).filter((node) => node.props.role === 'tab' && node.props['aria-selected'] === 'true').map((node) => textOf(node))
-  assert.deepEqual(selected(), ['Agents'])
-  assert.deepEqual(walk(panel.tree()).filter((node) => node.props.role === 'tab').map((node) => textOf(node)), ['Agents', 'Models', 'Workers', 'Setup'])
+  assert.deepEqual(selected(), ['Workers'])
+  assert.deepEqual(walk(panel.tree()).filter((node) => node.props.role === 'tab').map((node) => textOf(node)), ['Workers', 'Models', 'Agents', 'Setup'])
   await panel.press('Agents')
   await panel.press('Workers')
   await panel.press('Models')
@@ -1138,7 +1139,7 @@ test('Settings: an edit in progress is not thrown away by a change made outside'
 test('Settings: the Agents tab follows a change made outside, and the panel’s own save is not one', async () => {
   let mark = 'sample-fingerprint-1'
   const saved = settingsSnapshot({ fingerprint: 'sample-fingerprint-2', values: { ...settingsSnapshot().values, agents: { 'example-agent': true, 'sample-coder': false } } })
-  const panel = await open({ requests: { 'settings.mark': () => ({ mark }), 'settings.save': () => { mark = 'sample-fingerprint-2'; return ok({ snapshot: saved, notes: [] }) } } })
+  const panel = await open({ tab: 'overview', requests: { 'settings.mark': () => ({ mark }), 'settings.save': () => { mark = 'sample-fingerprint-2'; return ok({ snapshot: saved, notes: [] }) } } })
   const asked = (name: string): number => panel.names().filter((item) => item === name).length
   // Setup was never opened: the first look only remembers what the file was.
   await panel.app.watchSettings(true)
@@ -1420,11 +1421,11 @@ test('routing agents follow bucket order, then the unavailable ones from nearest
     { ...first, id: 'other', skipped: 'not used: a synthetic reason' }
   )
   data.priority.unshift('off')
-  const panel = await open({ requests: { 'compass.overview': ok(data) } })
+  const panel = await open({ tab: 'overview', requests: { 'compass.overview': ok(data) } })
   assert.deepEqual(panel.rows('Agents and usage'), ['sample-coder', 'example-agent', 'sample-reviewer', 'sample-planner', 'signed-out', 'disabled', 'off', 'other', 'absent'])
   assert.deepEqual(['signed-out', 'disabled', 'off', 'absent'].map((key) => panel.cells('Agents and usage', key)[1]), ['Not signed in', 'Off in settings', 'Off in Orca', 'Not installed'])
   assert.equal(walk(panel.tree()).filter((node) => node.props.class === 'row-off').length, 5)
-  const fallback = await open({ requests: { 'compass.overview': ok({ ...data, priority: [] }) } })
+  const fallback = await open({ tab: 'overview', requests: { 'compass.overview': ok({ ...data, priority: [] }) } })
   assert.ok(fallback.sees(/Priority unavailable/))
   assert.equal(fallback.rows('Agents and usage')[0], 'example-agent')
 })
@@ -1432,7 +1433,7 @@ test('routing agents follow bucket order, then the unavailable ones from nearest
 test('automatic status reads wait five minutes, require a visible status tab and never overlap', async () => {
   const late = deferred<ReturnType<typeof overview>>()
   let reads = 0
-  const panel = await open({ requests: {
+  const panel = await open({ tab: 'overview', requests: {
     'compass.overview': async () => ok(++reads === 2 ? await late.promise : overview()),
     'settings.read': ok(settingsSnapshot())
   } })
