@@ -163,7 +163,7 @@ the project's and is not relicensed here. The masthead shows the one drawn for t
   record for about an hour after a worker ends, and only for workers it routed, so older rows
   show the model and effort Orca launched and no agent. Which tier was asked for, and why a route
   won, is not recorded by any OrcaCompass release; the panel does not reconstruct it.
-- The history lists the latest 40 workers and reads tasks for up to 8 Runs; a request Orca does
+- The history lists the latest 50 workers and reads tasks for up to 8 Runs; a request Orca does
   not return is shown as Unknown. An opened worker shows the first 20,000 characters of its task
   and Orca's id for the session that started it, when Orca records one. **Project** uses the workspace’s registered project or its
   repository ID in Orca’s project list. A missing project or caller stays Unknown. The panel

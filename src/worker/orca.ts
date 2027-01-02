@@ -11,7 +11,7 @@ import type { System } from './system.ts'
 import type { Directory } from './workspace.ts'
 
 /** How many of Orca's newest workers the history lists. */
-export const HISTORY_ROWS = 40
+export const HISTORY_ROWS = 50
 /** Tasks are read per Run; rows of Runs past this many keep an unknown request. */
 export const MAX_RUNS = 8
 const TITLE_CHARS = 160
