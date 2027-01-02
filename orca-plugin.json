@@ -4,13 +4,41 @@
   "name": "Compass Companion",
   "version": "0.1.0",
   "description": "Install and configure OrcaCompass, manage updates and review routes in Orca. OrcaCompass on GitHub: https://github.com/manomilano/orca-compass · Site: https://manomilano.github.io/orca-compass/",
+  "repository": "https://github.com/manomilano/compass-companion",
   "homepage": "https://manomilano.github.io/orca-compass/",
   "license": "Apache-2.0",
   "icon": "assets/icon.png",
   "cover": {
     "path": "assets/cover.png",
-    "alt": "Compass Companion and the OrcaCompass mark above a gold line connecting the four routing tiers."
+    "alt": "Compass Companion beside two captures of its panel: the Agents tab with each agent’s usage, and a simulated route request with its three best routes."
   },
+  "screenshots": [
+    {
+      "path": "assets/screenshot-agents.png",
+      "alt": "The Agents tab with sample usage for four agents, beside the same tab with one agent opened to show each of its usage windows and when it resets.",
+      "caption": "Agents: usage and resets"
+    },
+    {
+      "path": "assets/screenshot-models.png",
+      "alt": "The Models tab listing models by coding score with tier and cost, beside one model opened to show its coding, agentic and reasoning scores.",
+      "caption": "Models ranked for the work"
+    },
+    {
+      "path": "assets/screenshot-simulate.png",
+      "alt": "A route request rated coding high with its simulated answer, beside the figures behind the chosen route: scores, limits, cost and effort.",
+      "caption": "Simulate a route request"
+    },
+    {
+      "path": "assets/screenshot-workers.png",
+      "alt": "The Workers tab with sample workers in progress, done, failed and stopped, beside one worker opened to show its task, agent, model, effort and project path.",
+      "caption": "Workers and what each was asked"
+    },
+    {
+      "path": "assets/screenshot-setup.png",
+      "alt": "The Setup tab with one unsaved change and its Save and Discard bar, beside an update plan of three steps with their exact commands and a Run button.",
+      "caption": "Drafts you save, plans you confirm"
+    }
+  ],
   "engines": {
     "orca": ">=1.4.248"
   },

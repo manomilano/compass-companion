@@ -3,6 +3,8 @@
 A community sidebar plugin for Orca that helps you install,
 understand, configure and maintain OrcaCompass without leaving the app.
 
+![Compass Companion beside two captures of its panel: the Agents tab with each agent’s usage, and a simulated route request with its three best routes.](assets/cover.png)
+
 Compass Companion is an independent community project. It is not part of Orca and is not
 endorsed by it. It is versioned separately from OrcaCompass.
 
@@ -115,7 +117,7 @@ fixtures, notes, source maps, private paths, addresses or keys).
 | `npm test` | Unit and panel tests (`orca plugin test`) |
 | `npm run check` | Orca's own check of the manifest and what it contributes |
 | `npm run build` | Allowlist build and audit into `dist/compass-companion` |
-| `npm run art` | Renders the listing icon and cover from `art/` into `assets/` (needs Chrome or Edge) |
+| `npm run art` | Renders the listing icon, cover and screenshots from `art/` into `assets/` (needs Chrome or Edge, and the network once for the Geist font) |
 | `npm run integration` | Optional: exercises settings and installation with the real CLI in a throwaway profile (downloads from npm) |
 
 Layout:
@@ -131,8 +133,9 @@ src/worker/          discovery, Skill inventory, the OrcaCompass adapter, operat
 src/shared/          view models and pure logic shared by both sides
 src/fixtures/        synthetic test data (never real profiles)
 scripts/             build, artwork and integration scripts
-art/                 sources of the listing icon and cover (HTML and SVG), with the OrcaCompass mark
-assets/              the rendered icon and cover the manifest points at
+art/                 sources of the listing icon, cover and screenshots (HTML, CSS and SVG), with the OrcaCompass mark
+art/shots/           captures of the panel that the cover and screenshots place, all with sample data
+assets/              the rendered icon, cover and screenshots the manifest points at
 docs/coverage.md     which OrcaCompass option maps to which control, command and test
 ```
 

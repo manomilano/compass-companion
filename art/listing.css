@@ -1,0 +1,27 @@
+/* The cover and the screenshots of the listing: one 1600×1000 frame, words on the left, two panel captures on the right. */
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=block');
+
+html, body { margin: 0; }
+body {
+  position: relative;
+  width: 1600px;
+  height: 1000px;
+  overflow: hidden;
+  background: radial-gradient(72% 72% at 76% 39%, #29323f, #13161c);
+  color: #f4f5f7;
+  font-family: 'Geist', 'Segoe UI', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.copy { position: absolute; left: 104px; top: 0; bottom: 0; width: 456px; display: flex; flex-direction: column; justify-content: center; }
+.mark { width: 104px; height: 104px; margin-bottom: 44px; }
+h1 { margin: 0; font-size: 82px; line-height: .98; font-weight: 600; letter-spacing: -0.035em; }
+h2 { margin: 0; font-size: 58px; line-height: 1.04; font-weight: 600; letter-spacing: -0.03em; text-wrap: balance; }
+.lead { margin: 28px 0 0; font-size: 27px; line-height: 1.4; color: #b8c2d0; text-wrap: pretty; }
+h2 + .lead { font-size: 25px; line-height: 1.45; }
+.points { margin: 44px 0 0; padding: 0; list-style: none; display: grid; gap: 18px; font-size: 22px; line-height: 1.3; color: #d3d9e2; }
+.points li { display: grid; grid-template-columns: 16px 1fr; gap: 16px; align-items: start; }
+.points li::before { content: ''; width: 10px; height: 10px; margin-top: 6px; border: 3px solid #edbe65; border-radius: 50%; }
+
+.panels { position: absolute; left: 648px; top: 85px; display: flex; gap: 48px; }
+.panels img { display: block; width: 400px; height: 830px; border-radius: 16px; background: #0a0a0a; outline: 1px solid rgb(255 255 255 / .1); box-shadow: 0 28px 64px rgb(0 0 0 / .5); }

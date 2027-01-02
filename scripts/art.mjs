@@ -8,7 +8,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const TARGETS = [
   { page: 'art/icon.html', out: 'assets/icon.png', width: 512, height: 512, maxBytes: 256 * 1024 },
-  { page: 'art/cover.html', out: 'assets/cover.png', width: 1600, height: 1000, maxBytes: 1024 * 1024 }
+  { page: 'art/cover.html', out: 'assets/cover.png', width: 1600, height: 1000, maxBytes: 1024 * 1024 },
+  { page: 'art/shot-agents.html', out: 'assets/screenshot-agents.png', width: 1600, height: 1000, maxBytes: 1536 * 1024 },
+  { page: 'art/shot-models.html', out: 'assets/screenshot-models.png', width: 1600, height: 1000, maxBytes: 1536 * 1024 },
+  { page: 'art/shot-simulate.html', out: 'assets/screenshot-simulate.png', width: 1600, height: 1000, maxBytes: 1536 * 1024 },
+  { page: 'art/shot-workers.html', out: 'assets/screenshot-workers.png', width: 1600, height: 1000, maxBytes: 1536 * 1024 },
+  { page: 'art/shot-setup.html', out: 'assets/screenshot-setup.png', width: 1600, height: 1000, maxBytes: 1536 * 1024 }
 ]
 const CANDIDATES = [
   process.env.CHROME_PATH,

@@ -14,7 +14,7 @@ const out = join(root, 'dist', 'compass-companion')
 const ROOT_FILES = ['orca-plugin.json', 'LICENSE', 'NOTICE']
 const SOURCE_DIR = 'src'
 /** The listing artwork, rendered by `npm run art` and named one by one. */
-const IMAGE_FILES = ['assets/icon.png', 'assets/cover.png']
+const IMAGE_FILES = ['assets/icon.png', 'assets/cover.png', ...['agents', 'models', 'simulate', 'workers', 'setup'].map((name) => `assets/screenshot-${name}.png`)]
 /** The panel uses Orca's fonts and theme. */
 const FRAME_FILES = ['src/frame/index.html', 'src/frame/style.css', 'src/frame/mark-on-dark.svg', 'src/frame/mark-on-light.svg']
 /** PNG chunks an image may carry: pixels and colour only, never text or camera metadata. */
