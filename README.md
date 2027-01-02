@@ -1,12 +1,12 @@
 # Compass Companion
 
-A community sidebar plugin for Orca that helps you install,
-understand, configure and maintain OrcaCompass without leaving the app.
+The OrcaCompass project’s own sidebar panel for Orca: a visual way to follow how OrcaCompass
+routes your workers, and to install, configure and maintain it without leaving the app.
 
-![Compass Companion beside two captures of its panel: the Agents tab with each agent’s usage, and a simulated route request with its three best routes.](assets/cover.png)
+![OrcaCompass Companion, a sidebar panel for Orca, beside two captures of it: the Agents tab with each agent’s usage, and a simulated route request.](assets/cover.png)
 
-Compass Companion is an independent community project. It is not part of Orca and is not
-endorsed by it. It is versioned separately from OrcaCompass.
+Compass Companion is made by the OrcaCompass project. It is a community plugin: it is not part
+of Orca and is not endorsed by it. It is versioned separately from OrcaCompass.
 
 OrcaCompass itself lives here:
 
